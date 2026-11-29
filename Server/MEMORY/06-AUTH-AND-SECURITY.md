@@ -323,10 +323,19 @@ AES-GCM copy (`data-encryption.util`) so `/api/superadmin/helpdesk/*` and
 - Each code is audited once per admin (`RESET_CODE_SHOWN`, also
   `RESET_CODE_ISSUED`), not on every 15 s refresh; 30 new codes shown per admin
   per hour (counted from `revealedBy`, so it survives restarts). Writes: 30/hour.
-- `EmailService` keeps an in-memory 24 h sent counter and `quotaExhaustedUntil`
-  (Gmail 429 → held for 24 h or the "Retry after" time, no retries, no provider
-  call while held → `EMAIL_QUOTA_EXHAUSTED` → delivery `held_quota`).
-  Per process: a restart forgets both.
+- The 24 h count and the "Gmail limit reached" flag are in MongoDB
+  (`services/email/email-ledger.js`; `EmailSendLog` one row per attempt
+  `{at, kind, account, competition?, outcome}`, TTL 48 h; `EmailSettings` _id
+  'main': `dailyLimit` 500, `reserve` 100, `quotaExhaustedUntil`), shared by
+  both VMs and Render, surviving restarts. Every `sendEmail` carries a `kind`.
+  Gmail 429 → `quotaExhaustedUntil` ($max, 24 h or "Retry after") + this
+  process's `localHeldUntil`; held sends never call the provider →
+  `EMAIL_QUOTA_EXHAUSTED` → delivery `held_quota`. Settings read through a
+  30 s cache. Every ledger call has a 2 s timeout and never throws: a DB problem
+  never blocks a reset email (status then says `degraded`, count null).
+  `ledger.reserve({n})` (lease on the settings doc, cap dailyLimit - reserve)
+  is for the certificates desk; unused so far. Super Admin edits limit/reserve:
+  `PUT /api/superadmin/helpdesk/email-settings` (reason, EMAIL_SETTINGS_UPDATED).
 - `PASSWORD_HELPDESK_ENABLED=false`: routes 404, nothing logged.
 - The key: `DATA_ENCRYPTION_KEY`, else derived from `JWT_SECRET` — rotating it
   makes open codes unreadable (the list shows "New code" instead).

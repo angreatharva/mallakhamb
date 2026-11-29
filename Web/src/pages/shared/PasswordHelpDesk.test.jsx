@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@/services/api', () => ({ superAdminAPI: { fix: {} } }));
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 
-import PasswordHelpDesk, { lifeOf, REFRESH_MS, whenLifts } from './PasswordHelpDesk';
+import PasswordHelpDesk, { GmailBanner, freesUpLine, lifeOf, REFRESH_MS, splitLine, whenLifts } from './PasswordHelpDesk';
 import { showFilter } from '../superadmin/SuperAdminHistory';
 
 const inMinutes = (m) => new Date(Date.now() + m * 60000).toISOString();
@@ -27,7 +27,7 @@ const usedPlayer = {
 };
 
 const payload = (over = {}) => ({
-  gmail: { provider: 'gmail-api', sentLast24h: 500, dailyLimit: 500, exhausted: true, quotaExhaustedUntil: inMinutes(600) },
+  gmail: { provider: 'gmail-api', sentLast24h: 500, dailyLimit: 500, reserve: 100, exhausted: true, quotaExhaustedUntil: inMinutes(600) },
   revealLimit: { perHour: 30, left: 29 },
   requests: [coach, usedPlayer],
   ...over,
@@ -41,6 +41,7 @@ function makeApi(data = payload()) {
       issueCode: vi.fn().mockResolvedValue({ data: { data: { code: '771204', expiresAt: inMinutes(10), login: 'riya.mane.040512', name: 'Riya Mane' } } }),
       temporaryPassword: vi.fn().mockResolvedValue({ data: { data: { temporaryPassword: 'Hk7pQ2xWmZ', login: 'alpha@example.com' } } }),
       changeEmail: vi.fn().mockResolvedValue({ data: { data: { name: 'Coach Alpha' } } }),
+      updateEmailSettings: vi.fn().mockResolvedValue({ data: { data: { ...data.gmail, dailyLimit: 400, reserve: 80 } } }),
     },
   };
 }
@@ -148,3 +149,60 @@ describe('whenLifts', () => {
     expect(whenLifts(new Date(2026, 11, 13, 15, 30), now)).toMatch(/^tomorrow /);
   });
 });
+
+describe('Gmail banner from the shared count', () => {
+  it('shows the split by kind, the reserve and when sends free up', () => {
+    render(<GmailBanner gmail={{
+      sentLast24h: 312, dailyLimit: 500, reserve: 100, exhausted: false,
+      byKind: { player_id: 150, password_reset: 12 }, freesUp: [{ at: inMinutes(60), count: 40 }],
+    }} />);
+    expect(screen.getByText(/312 of 500 emails sent in the last 24 h · 100 kept for password resets/)).toBeInTheDocument();
+    expect(screen.getByTestId('gmail-split')).toHaveTextContent('By kind: Player ID 150 · password reset 12');
+    expect(screen.getByText(/Frees up: \+40 at/)).toBeInTheDocument();
+  });
+
+  it('says so when the count cannot be read', () => {
+    render(<GmailBanner gmail={{ sentLast24h: null, dailyLimit: 500, reserve: 100, exhausted: false, byKind: {}, freesUp: [], degraded: true }} />);
+    expect(screen.getByText(/The count is not available right now/)).toBeInTheDocument();
+  });
+
+  it('line helpers', () => {
+    expect(splitLine({})).toBeNull();
+    expect(freesUpLine([])).toBeNull();
+    expect(freesUpLine([{ at: inMinutes(1), count: 3 }])).toMatch(/^\+3 at /);
+  });
+});
+
+describe('email limit form (Super Admin)', () => {
+  it('is not shown to an Admin', async () => {
+    render(<PasswordHelpDesk api={makeApi()} />);
+    await screen.findByText('Gmail daily limit reached');
+    expect(screen.queryByText(/Email limit:/)).toBeNull();
+  });
+
+  it('checks the values, asks for a reason and saves', async () => {
+    const api = makeApi();
+    render(<PasswordHelpDesk api={api} canEditLimit />);
+    fireEvent.click(await screen.findByRole('button', { name: /Email limit: 500 a day, 100 kept back/ }));
+    const form = screen.getByTestId('email-limit-form');
+    const limit = within(form).getByLabelText('Daily limit');
+    const reserve = within(form).getByLabelText('Kept for password resets');
+    expect(within(form).getByRole('button', { name: 'Save' })).toBeDisabled(); // nothing changed
+
+    fireEvent.change(reserve, { target: { value: '600' } });
+    expect(within(form).getByRole('alert')).toHaveTextContent('less than the daily limit');
+    fireEvent.change(limit, { target: { value: '4x00' } });
+    expect(limit).toHaveValue('400');
+    fireEvent.change(reserve, { target: { value: '80' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const confirm = within(dialog).getByRole('button', { name: 'Save' });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: 'Second Gmail account' } });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(api.helpdesk.updateEmailSettings).toHaveBeenCalledWith({ dailyLimit: 400, reserve: 80, reason: 'Second Gmail account' }));
+    expect(await screen.findByRole('button', { name: /Email limit: 400 a day, 80 kept back/ })).toBeInTheDocument();
+  });
+});
+

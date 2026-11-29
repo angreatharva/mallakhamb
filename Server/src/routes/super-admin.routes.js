@@ -123,7 +123,7 @@ function createSuperAdminRoutes(container) {
   require('./superadmin-corrections.routes')(router, container);
   // Password Help Desk (participation-certificates-plan.md, Part B): every
   // account but the owner's own. Already behind auth + requireSuperAdmin.
-  require('./password-helpdesk.routes')(router, container);
+  require('./password-helpdesk.routes')(router, container, [], { owner: true });
 
   return router;
 }

@@ -38,7 +38,7 @@ const actorOf = (req) => {
  * @param {Array<Function>} [guards] - auth + role middleware, when the router
  *   does not already apply them
  */
-function mountHelpdeskRoutes(router, container, guards = []) {
+function mountHelpdeskRoutes(router, container, guards = [], { owner = false } = {}) {
   const service = () => container.resolve('passwordHelpdeskService');
   const config = container.resolve('config');
 
@@ -89,6 +89,16 @@ function mountHelpdeskRoutes(router, container, guards = []) {
     });
     res.json({ success: true, data, message: 'Email changed. They were signed out everywhere.' });
   }));
+
+  // The email limit and reserve: the Super Admin's router only.
+  if (owner) {
+    router.put('/helpdesk/email-settings', ...base, writeLimit, ...v(validators.emailSettings()), asyncHandler(async (req, res) => {
+      const data = await service().updateEmailSettings(actorOf(req), {
+        dailyLimit: req.body.dailyLimit, reserve: req.body.reserve, reason: req.body.reason,
+      });
+      res.json({ success: true, data, message: 'Email limit saved.' });
+    }));
+  }
 
   return router;
 }

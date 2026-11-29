@@ -37,4 +37,10 @@ const changeEmail = () => [
   reason(),
 ];
 
-module.exports = { search, issueCode, temporaryPassword, changeEmail, ACCOUNT_TYPES };
+const emailSettings = () => [
+  body('dailyLimit').isInt({ min: 1, max: 100000 }).withMessage('Daily limit must be a whole number from 1 to 100000').toInt(),
+  body('reserve').isInt({ min: 0, max: 100000 }).withMessage('Reserve must be a whole number, 0 or more').toInt(),
+  reason(),
+];
+
+module.exports = { search, issueCode, temporaryPassword, changeEmail, emailSettings, ACCOUNT_TYPES };

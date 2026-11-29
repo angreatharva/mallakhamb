@@ -219,7 +219,7 @@ class OTPService {
           `Enter it on your profile page within ${expiryMinutes} minutes to use this address for your Mallakhamb account.`,
           'If you did not ask for this, ignore this email — nothing changes.',
         ].join('\n'),
-      }),
+      }, { kind: 'email_change' }),
       { code }
     );
     await this.resetLog?.setDelivery?.(requestId, status);
@@ -243,7 +243,7 @@ class OTPService {
           '',
           'If you did not make this change, reset your password and contact the organisers.',
         ].join('\n'),
-      })
+      }, { kind: 'email_change' })
     );
   }
 
@@ -281,7 +281,7 @@ class OTPService {
         userName: registered ? players[0].firstName : 'there',
         title: registered ? 'Your Player ID' : 'Your Player IDs',
         message,
-      })
+      }, { kind: 'player_id' })
     );
   }
 
@@ -325,7 +325,7 @@ class OTPService {
           userName: coach.firstName || 'Coach',
           title: `Player ID for ${name}`,
           message,
-        })
+        }, { kind: 'player_id' })
       );
     } catch (error) {
       this.logger.error('Could not send a Player ID to the coach', { coachId, error: error.message });
@@ -359,7 +359,7 @@ class OTPService {
             userName: player.firstName || 'there',
             title: `${levelName} team: ${teamName}`,
             message: [line, '', finalNote, '', 'If this is a mistake, please contact the competition office.'].join('\n'),
-          })
+          }, { kind: 'level_team' })
         ));
       }
 
@@ -376,7 +376,7 @@ class OTPService {
             userName: coach.firstName || 'Coach',
             title: `${name}: ${levelName} team set`,
             message: [line, '', `They stay with your team, ${other.teamName}, for ${other.levelName}.`, finalNote].join('\n'),
-          })
+          }, { kind: 'level_team' })
         ));
       }
       await Promise.all(sends);
@@ -411,7 +411,7 @@ class OTPService {
           userName: coach.firstName || 'Coach',
           title: `Qualified: ${finalLabel}`,
           message,
-        })
+        }, { kind: 'qualifiers' })
       );
     } catch (error) {
       this.logger.error('Could not send the qualifiers email', { coachId, error: error.message });
