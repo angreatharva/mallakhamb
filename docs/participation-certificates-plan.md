@@ -1,6 +1,6 @@
 # Participation Certificates — Plan
 
-Status: PLAN, rev 3 (2026-11-29): QR public page delivery + Part B Password Help Desk. Nothing built yet.
+Status: PLAN, rev 4 (2026-11-29): certificates page on the website with filters; coach email is a manual, budgeted bulk send by Admin/Super Admin. Part B (Help Desk) is LIVE (62125dc).
 Owner request: the Super Admin uploads a certificate template (PDF or image) once, the
 system finds the fields, the Super Admin checks them once, and from then on every
 player who performs at a meet gets a filled-in participation certificate, issued **once per meet** as soon as
@@ -38,10 +38,14 @@ that player's score is public and delivered to their **coach** (link by email + 
 - Actions: Download PDF (any row), Correct snapshot (typo), Revoke, Copy coach link, Resend link email
   (Super Admin only, audit-logged), Pause for this meet, Reset dry-run.
 
-**Everyone** — a public certificates page per meet (`/c/<meetCode>`), opened by a **QR code** printed at the
-venue, shown in the coach dashboard and on the meet's public results. Teams appear as "folders", with search,
-Download per player and Download team (ZIP). Coaches *may* also get one short email with the link, if the day's Gmail
-budget allows (§2A.5). No attachments.
+**Everyone** — a **Certificates page on the website** (`/certificates`, linked from the home page next to
+Results). Pick the competition, then narrow by team, gender, age group and apparatus (each optional) or search a name,
+and **View** (opens the PDF) or **Download** each certificate, or download everything in the current filter as a ZIP.
+A **QR code** (venue poster, coach dashboard, the meet's public results) opens the same page with the meet chosen.
+
+**Admin / Super Admin → "Email coaches" desk** — shows the Gmail daily limit and what is left today, and lets the admin
+**decide** how many coaches to email now. A partial send leaves the rest queued, and the admin continues the next
+day (or ticks "continue automatically tomorrow"). Nothing is emailed without an admin pressing Send. See §2A.5.
 
 ---
 
@@ -57,7 +61,7 @@ budget allows (§2A.5). No attachments.
 | D6 | Snapshot | Name/team/gender/apparatus/age group are frozen into the ledger row at issue time. | A later rename or entry edit doesn't change a certificate already issued. |
 | D7 | "Institution" | Team name. | What the owner said ("team"). |
 | D8 | Recipient | The team's coach (`registeredTeams.coach → Coach.email`). Player not emailed (option exists, off). | Owner rule. Most players have no email of their own. |
-| D9 | Delivery | **Public page per meet + QR**, PDFs rendered by our server; email optional and budgeted (§2A.4–2A.5). | 150 coaches + one personal Gmail account; owner accepts public certificates. |
+| D9 | Delivery | **Certificates page on the website with filters + QR**, PDFs rendered by our server. Coach email is a **manual bulk send** by Admin/Super Admin with a visible daily limit and partial sends (§2A.4–2A.5). | 150 coaches + one personal Gmail account; owner accepts public certificates; owner wants to decide when mail goes out (2026-11-29). |
 | D10 | Kill switch | Env `CERTIFICATES_MODE = off \| dry-run \| live` (default `off`). `dry-run` issues everything, the public page is visible only to logged-in Super Admin/Admin, and notice emails go to `CERTIFICATES_DRYRUN_TO` only. | Lets us test on live VMs before the meet without emailing real coaches. |
 
 ---
@@ -108,49 +112,88 @@ So even one short email per coach can push the account over on the busiest day. 
 2. When the limit is hit anyway, admins need a way to get people back into their accounts without email,
    which is the **Password Help Desk** in Part B below.
 
-### 2A.4 Delivery: one public certificates page per meet + QR (owner: public is fine)
-The owner accepts public certificates (the public results already show names and teams). That allows the simplest
-delivery: **one public page per meet that works like a shared folder, opened by a QR code**.
+### 2A.4 The Certificates page on the website (owner, 2026-11-29)
+Public route **`/certificates`**, built like the existing public Results page (`Web/src/pages/public/PublicScores.jsx`),
+reusing its filter bar and the `/api/public/competitions` list, so it looks and behaves like a page people already know.
 
-`https://www.mallakhambcompetition.com/c/<meetCode>` (short code, e.g. `/c/brmc26`)
-- Meet header, a search box (name / team), then teams A→Z, each a collapsible "folder" of its players.
-- Per player: **Download PDF**. Per team: **Download team (ZIP)**. Only *issued* certificates appear, so the page
-  fills up as scores are published.
-- Mobile-first, plain `<a download>` links (works on iPhone Safari and old Android browsers), no login.
-- `noindex` (no Google search results), rate-limited per IP, `Cache-Control: public, max-age=60` for the list.
+**Filters, top to bottom (only the competition is required):**
+1. **Competition**: only meets with certificates switched on and at least one issued.
+2. **Team**: teams of that meet that have certificates, A→Z, with a count ("Shree Samarth Vyayam Mandir (12)").
+3. **Gender**: Male / Female (from the entry, D5).
+4. **Age group**: the meet's groups for that gender (labels via `ageGroupLabel`, custom groups included).
+5. **Apparatus**: the apparatus that gender competes on at this meet; matches players **entered** for it (D5).
+6. **Search**: name, as you type.
 
-**The QR code** (generated with the `qrcode` package, which we already have):
-- The Super Admin/Admin board shows the meet QR with **Download QR (PNG)** and **Print A4 poster** ("Scan to download
-  your participation certificates") for the venue notice board and announcer table.
-- Shown in the coach dashboard ("Certificates" tab) and on the public results page of that meet.
-- Optional QR **field type on the certificate template itself** (Phase 2), pointing to the verify page.
+The filters sit in the URL (`/certificates?c=brmc26&team=…&g=Female&age=U12&app=rope`), so a link or QR can open a
+ready-made view, and Back/refresh keep the selection.
 
-**Where the PDFs live: our server (recommended) vs. Google Drive**
+**Results:** a list of cards (name, team, gender, age group, apparatus), newest first. Each card has:
+- **View**: opens the PDF in a new tab (`Content-Disposition: inline`). Phones and iPhone Safari show PDFs natively.
+- **Download**: the same PDF as an attachment, `Certificate - ARYA PATIL.pdf`.
+- At the top: "**Download all (N)** as ZIP" for the current filter (capped at 200 per ZIP; above that it asks the
+  user to narrow the filter, e.g. by team).
+- Empty states: "No certificates yet: they appear here as scores are published" (meet on, nothing issued) and
+  "Nothing matches these filters".
 
-| | Our server renders on demand (**recommended**) | Google Drive folder per meet |
-|---|---|---|
-| What the QR opens | our page, search + team folders + ZIP | the Drive folder (the Drive app on phones) |
-| Storage | none (PDF rebuilt from template + snapshot, ~30 ms) | ~1 GB per meet **in the same 15 GB as the sending Gmail account**. When that account fills up, **Gmail stops sending and receiving**, which takes password resets with it. |
-| Fix a typo after issue | instant, same link | re-upload, replace the file |
-| Extra setup | none | `drive.file` scope, new refresh token, folder/permission code, quota handling |
-| Search by name on a phone | yes | clumsy in the Drive app |
-| Works if Google is down | yes | no |
+**QR code** (the `qrcode` package, already a dependency): the admin board offers **Download QR (PNG)** and
+**Print A4 poster** pointing to `/certificates?c=<code>`. The same QR is on the coach dashboard's Certificates tab
+(pre-filtered to the coach's team) and on the meet's public Results page ("Participation certificates →").
 
-Recommendation: **our server**. It gives the owner exactly the "open folder + QR" experience without risking the
-Gmail account's storage. A Drive copy can still be offered **later as an archive**: one "Export meet to Drive" button
-after the meet, ideally into a separate Google account (Phase 3, optional).
+**Also on the coach dashboard:** a "Certificates" tab, the same component, locked to the coach's own team(s).
 
-### 2A.5 Emails to coaches become optional and budgeted
-- Per-meet setting **"Email coaches the certificates link"**: `off` / `once` (default `once`).
-- `once` = one short email per coach per meet ("Your players' certificates: <link> — or scan the QR at the venue"),
-  sent **only while the day's budget allows** (`CERTIFICATES_MAIL_BUDGET`, default 200 certificate emails per
-  24 h, counting ALL emails sent). Whatever doesn't fit is retried every hour until the 24 h count drops, oldest first. No digests.
-- Links in emails point to the same public page, filtered to that coach's team (`/c/brmc26?team=<teamCode>`).
-- A 429 from Gmail pauses certificate emails for 6 h automatically. Issuing and the public page are unaffected.
-- **Optional second sending account** (recommended for the long run): a separate Gmail account just for bulk mail
-  (`BULK_GMAIL_*` refresh token). Certificates and qualifier emails would then never eat into the password-reset quota. This step
-  is the owner's (create the account, run `npm run gmail:token` for it). The code supports it from day one, and without it
-  everything falls back to the main account.
+**Storage: our server, not Drive.** PDFs are rendered on demand from the template + the issue's snapshot (~30 ms),
+so nothing is stored. Drive would use the same 15 GB as the sending Gmail account (~1 GB per meet), and a full
+account stops Gmail sending, password resets included. A "copy the meet to Drive" archive can come later,
+into a separate Google account (Phase 3).
+
+**Protection for a public page:** `noindex`, per-IP rate limits (list 120/min, PDF 60/min, ZIP 6/min), issue IDs
+are ObjectIds (can't be guessed by counting), only *issued* certificates show, and the Super Admin can revoke a
+single certificate or switch the page off for a meet.
+
+### 2A.5 "Email coaches" desk: the admin decides, with the daily limit in view (owner, 2026-11-29)
+No coach email is sent automatically. On each meet's Certificates board there is an **Email coaches** panel.
+
+**1. The limit, shown first (shared by everything the Gmail account sends):**
+- "Gmail: **312 of 500** used in the last 24 h. **Keep 100 for password resets and other mail.** You can send
+  **88** certificate emails now."
+- Below it, the last 24 h split by kind (password reset, Player ID, qualifiers, certificates, other), and **"frees
+  up"**: when the oldest sends drop out of the rolling 24 h window ("+40 at 18:10, +120 at 21:00").
+- If Gmail has refused a send (429, from the Help Desk's `quotaExhaustedUntil`): a red banner "Gmail limit
+  reached until ~HH:MM. Sending is paused" and Send is disabled.
+- The limit (500) and the reserve (100) are settings the Super Admin can change (`EmailSettings`), not constants.
+
+> Prerequisite found 2026-11-29: the 24 h counter the Help Desk added (`EmailService.sentAt`) is **in memory**, so a
+> restart, deploy or failover resets it to 0 and the number on screen would be wrong. Phase 1 replaces it with a
+> durable **`EmailSendLog`** collection: one tiny row per send attempt `{at, kind, competition?, outcome}`, TTL 48 h,
+> indexed on `at`. Both VMs and Render read the same number, and the Help Desk banner switches to it too.
+> `quotaExhaustedUntil` moves to the database as well, for the same reason.
+
+**2. The coach list** (one row per coach with at least one issued certificate at this meet):
+coach, team, email, certificates ready, status: **Not emailed** / **Emailed** (date, how many certificates the
+email covered) / **New since last email** (+N) / **Queued** / **Failed** (reason) / **No email address**.
+Filters: Not emailed (default), New since last email, Failed, All. Tick boxes + "select all in filter".
+
+**3. Send:** the admin selects coaches (e.g. all 150 "Not emailed") and presses **Send…**. The dialog says:
+"150 selected. **88 can go now** within today's limit. The other 62 stay queued." with two choices:
+- **Send 88 now**: the rest stay **Queued (carried over)**.
+- Optional tick: **Continue automatically when the limit frees up** (e.g. the next morning, after 07:00 IST), so the
+  queue drains by itself while still keeping the reserve. Off by default: the admin decides.
+
+The admin can also type a smaller number ("send 40 now"), for example to keep room for the desk on a busy day.
+
+**4. Continue the next day:** the panel shows "**62 queued from yesterday** — Continue (up to N now)". One click sends
+the next slice within the limit, oldest first. Repeat until done. Cancel queued removes the rest from the queue.
+
+**5. Re-emails:** a coach already emailed is not in the default selection. "New since last email" lets the admin
+deliberately send a follow-up ("8 more certificates are ready"). It is never automatic.
+
+**6. The email itself:** short, no attachments: meet name, "N certificates for <team> are ready", a button linking to
+`/certificates?c=<code>&team=<teamId>`, and "or scan the QR at the venue". The bulk Gmail account (`BULK_GMAIL_*`, optional,
+the owner's step) is used if configured, with its own limit shown separately on the panel.
+
+**Who:** Super Admin for any meet; Admin only for meets they run (server-checked). The limit is global (one Gmail
+account), so the server **reserves** each send atomically against the shared counter: two admins pressing Send at the
+same time can't go over the limit together.
 
 ## 3. Scalability across formats — the template model
 
@@ -222,7 +265,7 @@ out of scope for v1, because pdf-lib can't shape Indic scripts.
 ## 5. Issuing and notifying pipeline (the important part)
 
 Two separate steps: **issue** (a certificate exists for a player, once) and **notify** (tell the
-coach where to get it). With links, "only once" applies to issuing; notifications are cheap and per coach.
+coach where to get it). "Only once" applies to issuing. Notifying is the manual Email coaches desk (§2A.5, §5.3).
 
 ### 5.1 Ledger — one row per (meet, player)
 ```
@@ -234,12 +277,17 @@ CertificateIssue {
   issuedAt, notifiedAt, downloads, lastDownloadedAt, revokedBy, revokedReason
 }
 
-CertificateNotice {                              // one per (meet, coach); unique index = one email per coach per meet
-  competition, coach, team, email,
-  status: 'pending'|'held_budget'|'sending'|'sent'|'failed'|'uncertain'|'no_recipient',
-  attempts, lastError, nextAttemptAt, leaseUntil, messageId, sentAt, account: 'main'|'bulk'
+CertificateEmailBatch {                          // one per press of Send
+  competition, createdBy, createdAt, requested, autoContinue, status: 'active'|'done'|'cancelled'
 }
-// Competition.certificates = { enabled, template, templateVersion, publicCode ('brmc26'), emailCoaches: 'off'|'once', paused }
+CertificateEmail {                               // one per coach per batch
+  competition, batch, coach, team, email, certificatesIncluded, issueIds[],
+  status: 'queued'|'sending'|'sent'|'failed'|'uncertain'|'cancelled'|'no_recipient',
+  carriedOver (bool), attempts, lastError, leaseUntil, messageId, sentAt, account: 'main'|'bulk'
+}                                                // partial unique index: one 'queued' row per (competition, coach)
+EmailSendLog { at, kind, account, competition?, outcome }                    // TTL 48 h — the durable 24 h counter
+EmailSettings { dailyLimit: 500, reserve: 100, bulk: { dailyLimit, reserve } } // singleton, Super Admin edits
+// Competition.certificates = { enabled, template, templateVersion, publicCode ('brmc26'), pagePublic, paused }
 ```
 - The unique index on (competition, player) **is** the "only once" guarantee. Two processes racing the same player
   both try to insert, one wins, and the other gets a duplicate-key error and moves on. Competition II/III publishes find the row
@@ -267,37 +315,43 @@ eventually miss one. Instead:
 - Never throws into scoring: a certificate failure must never fail a score save.
 - Issuing doesn't depend on email at all: the coach page shows the certificate the moment it is issued.
 
-### 5.3 Coach email (optional, the only part that uses Gmail)
-- When a coach's first certificate for a meet is issued and `emailCoaches = once`, a `CertificateNotice` row is
-  created (unique per meet + coach, so never a second email).
-- The sender claims rows with `findOneAndUpdate(status:'pending' → 'sending', leaseUntil:now+5min)`.
-- **Budget guard:** before each send, read the 24 h count of ALL emails (a small counter collection written by
-  `EmailService`). At or over `CERTIFICATES_MAIL_BUDGET` (default 200 certificate emails, and never above 350 total)
-  → `held_budget`, retried next hour, oldest first.
-- Gmail OK → `sent`. Clear failure → `failed`, retried 3× (5 min, 30 min, 2 h). **429** → all certificate email paused
-  6 h and the "Gmail limit reached" banner goes up (Part B). Crash or timeout after the request left → `uncertain`, never
-  auto-resent.
-- If `BULK_GMAIL_*` is configured, certificate emails use that account and the main account's quota stays for
-  password resets.
+### 5.3 Email coaches (manual bulk send, the only part that uses Gmail)
+- `POST …/certificates/email` `{coachIds | filter, sendNow: n, autoContinue}` creates a `CertificateEmailBatch` and one
+  `CertificateEmail` per coach (`queued`). A coach already queued elsewhere is skipped, so they can't be queued twice.
+- **Allowance** = `dailyLimit − reserve − sent in the last 24 h` (from `EmailSendLog`), never below 0. The server sends
+  `min(n, allowance)` rows **right away**, oldest first; the rest stay `queued` with `carriedOver: true`.
+- **Atomic reservation:** before each send, insert the `EmailSendLog` row (outcome `reserved`), then count. If the count is
+  over the allowance, delete the row and stop. Two admins (or two VMs) therefore can't overshoot together.
+- The sender claims rows `queued → sending` with a 5-minute lease (`findOneAndUpdate`), 1 email per ~1.5 s (gentle on Gmail).
+- Gmail OK → `sent` (log row → `sent`). Clear failure → `failed` (shown; "Retry failed" button). **429** → stop the
+  whole batch, set the durable `quotaExhaustedUntil`, everything else stays `queued`. Crash or timeout after the
+  request left → `uncertain`, never auto-resent (the admin sees it and decides).
+- **Continue:** `POST …/certificates/email/continue {n}` sends the next slice of queued rows within the allowance.
+- **Auto-continue (opt-in per batch):** the heartbeat job checks hourly after 07:00 IST and sends what the allowance
+  permits, until the batch is done. It always keeps the reserve.
+- The email lists the number of certificates at send time (`certificatesIncluded`). Players issued later show as
+  "New since last email" on the board.
 
 ### 5.4 Public page and download routes
-- `GET /api/public/certificates/:code` → meet header + teams + issued certificates (name, age group, team only).
-- `GET /api/public/certificates/:code/:issueId.pdf` → renders and streams one PDF
-  (`Content-Disposition: attachment; filename="Certificate - ARYA PATIL.pdf"`).
-- `GET /api/public/certificates/:code/team/:teamId.zip` → streams a team ZIP (`archiver`); ~40 PDFs in 1–2 s.
-- Coach dashboard: "Certificates" tab = the same list filtered to their team + the meet QR.
-- Super Admin/Admin board: meet QR (PNG + printable A4 poster), certificates list, coach-email statuses, budget meter.
-- Rate limits per IP (PDF 60/min, ZIP 6/min); `X-Robots-Tag: noindex`; issued IDs are ObjectIds, so they can't be guessed
-  by counting.
-- Web: public route `/c/:code` (mobile-first, plain `<a download>` links).
+- `GET /api/public/certificates/competitions` → meets with certificates on (id, name, code, dates).
+- `GET /api/public/certificates?c=&team=&gender=&ageGroup=&apparatus=&q=&page=` → filtered list (name, team,
+  gender, age group, apparatus, issueId) + the filter options that have results (teams with counts, etc.). Paged at
+  100, indexed on `(competition, snapshot.teamName/gender/ageGroup/apparatus)`.
+- `GET /api/public/certificates/:issueId.pdf?dl=1` → renders the PDF (`inline` to view, `attachment` with `dl=1`).
+- `GET /api/public/certificates/zip?<same filter>` → streams a ZIP (`archiver`), max 200 files.
+- Coach dashboard: the same list locked to their team(s) via `teamCoachOf(req)`.
+- Admin board: everything above + QR PNG / A4 poster, revoke, correct snapshot, the Email coaches panel.
+- Web: `/certificates` public page (lazy-loaded route), coach "Certificates" tab, admin/Super Admin board.
 
 ### 5.5 Email plumbing changes
-- No attachments, so no adapter changes for certificates.
-- `EmailService`: a 24 h sent counter (per account) + a `quotaExhaustedUntil` flag set on 429. Both are read by the
-  budget guard and by the Password Help Desk banner.
-- Optional second account: `BULK_GMAIL_CLIENT_ID/SECRET/REFRESH_TOKEN/USER`, a second Gmail adapter instance, and
-  `sendEmail({ channel: 'bulk' })`.
-- New template `certificate.template.js`: meet name, the link, "or scan the QR at the venue".
+- **`EmailSendLog`** replaces the in-memory 24 h counter (Help Desk and certificates both read it). `EmailService.sendEmail`
+  takes a `kind` (`password_reset`, `player_id`, `qualifiers`, `certificates`, …) so the panel can show the split. Every
+  existing caller in `otp.service.js` passes its kind.
+- **Durable `quotaExhaustedUntil`** (in `EmailSettings`), so a 429 seen by one VM pauses the other too.
+- `EmailSettings` (limit, reserve), editable by the Super Admin.
+- Optional second account: `BULK_GMAIL_CLIENT_ID/SECRET/REFRESH_TOKEN/USER` → a second Gmail adapter, chosen with
+  `sendEmail({ channel: 'bulk' })`, with its own limit on the panel.
+- No attachments, so no adapter changes for certificates. New template `certificate.template.js`.
 
 ---
 
@@ -319,7 +373,7 @@ eventually miss one. Instead:
 
 | Risk | Handling |
 |---|---|
-| **Gmail daily send quota** (personal Gmail ≈ 500/day, shared with password resets) | QR + public page need no email. Coach email is optional, max one per coach per meet, budget-guarded (200), and a 429 pauses it. |
+| **Gmail daily send quota** (personal Gmail ≈ 500/day, shared with password resets) | QR + public page need no email. Coach email is a manual bulk send: the admin sees the limit, sends what fits (keeping a 100 reserve), and continues the next day. A 429 pauses it. The counter is durable (EmailSendLog). |
 | Download load on meet day | Rendering ~30 ms/PDF, ZIP 1–2 s; per-IP rate limit; 1,000 certificates ≈ 30 CPU-seconds in total, spread over the day. |
 | Public list of all participants | Accepted by the owner (same data as the public results). `noindex`, rate limits, ObjectIds that can't be guessed by counting. The Super Admin can revoke one certificate or pause the page. |
 | Coach never sees the email | Not needed: QR poster at the venue, coach dashboard, public results link. The email is a bonus. |
@@ -338,7 +392,8 @@ Order: **Part B (Password Help Desk) first**, because it's small and protects th
 
 **Phase 1 — before the 12–13 Dec meet**
 1. Part B in full (§B.4).
-2. Models `CertificateTemplate`, `CertificateIssue`, `CertificateNotice` (schemas own their indexes, so no
+2. Models `CertificateTemplate`, `CertificateIssue`, `CertificateEmailBatch`, `CertificateEmail`, `EmailSendLog`,
+   `EmailSettings` (schemas own their indexes, so no
    migration is needed). `Competition.certificates` subdocument (optional, defaults off).
 3. `certificate-bindings.js` (catalogue), `certificate-renderer.service.js` (pdf-lib),
    `certificate-detector.service.js` (pdfjs text layer → proposed fields).
@@ -355,9 +410,9 @@ Order: **Part B (Password Help Desk) first**, because it's small and protects th
 7. Web: Super Admin "Certificates" tab with the editor (pdfjs-dist lazily loaded only on this page;
    boxes as absolutely-positioned overlays in PDF-point space scaled to the canvas; works with touch for
    iPad), Competition modal section, per-meet board (Super Admin + Admin), coach dashboard
-   "Certificates" tab, public `/c/:code` page, QR on the meet's public results. Prime Time tokens, no colour
+   "Certificates" tab, public `/certificates` page with the filters (§2A.4), the Email coaches panel (§2A.5), QR on the meet's public results. Prime Time tokens, no colour
    literals, Light/Dark.
-8. Env: `CERTIFICATES_MODE`, `CERTIFICATES_DRYRUN_TO`, `CERTIFICATES_MAIL_BUDGET`, optional `BULK_GMAIL_*`,
+8. Env: `CERTIFICATES_MODE`, `CERTIFICATES_DRYRUN_TO`, optional `BULK_GMAIL_*`,
    `PASSWORD_HELPDESK_ENABLED` in `checkEnv`, `app.env.example`, Vault list, `render.yaml` (`sync:false`).
 9. Metrics: `mallakhamb_certificates_issued_total`, `mallakhamb_certificate_downloads_total`,
    `mallakhamb_certificate_emails_total{outcome}`, `mallakhamb_helpdesk_actions_total{action}` + Grafana alerts on
@@ -388,8 +443,9 @@ Order: **Part B (Password Help Desk) first**, because it's small and protects th
    dry-run to the Super Admin inbox (check it lands in Inbox, not Spam, and the link opens on a phone).
 5. **Browser walk** (local launch config + `npm run setup` seed chain): upload the real template →
    fix boxes → verify → enable on a seeded meet → judges score + Scorer locks Pole for one age group →
-   within ~60 s the players appear on `/c/<code>` and the coach email is captured → scan the board's QR with a
-   real phone → the right players, strikes, names, age group → lock Rope → more players, no new email →
+   within ~60 s the players appear on `/certificates` (check every filter combination) → scan the board's QR with a
+   real phone → the right players, strikes, names, age group → Email coaches with the limit set to 10: 10 sent,
+   the rest queued → Continue → the rest sent; two browsers pressing Send together never exceed the limit → lock Rope → more players, "New since last email" →
    Comp II lock → nothing new → team ZIP works. Then Part B: set the budget to 0 / simulate 429, request a password
    reset as a coach, read the code on the Help Desk as that meet's Admin, reset with it. Desktop Chrome, iPad size,
    phone size, iPhone Safari download behaviour.
@@ -502,7 +558,7 @@ Scope goes through the existing competition-scope helpers ([[competition-scope-e
 ---
 
 ## 12. What I need from you
-- **OK on §2A.4:** the public page + QR with PDFs rendered by our server (recommended), or a Drive folder instead.
+- **OK on §2A.4–2A.5 (rev 4):** the filtered Certificates page + QR, and the manual Email coaches desk.
 - **OK on Part B**, especially the trade-off in B.3 (codes readable by admins in scope, audited).
 - Optional: a second Gmail account just for bulk mail (§2A.5). This step is yours.
 - The **original A4 PDF** of the template (the screenshot is 480 px wide: enough to design from, not enough to
