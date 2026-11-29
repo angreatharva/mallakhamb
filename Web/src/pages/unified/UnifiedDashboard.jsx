@@ -599,7 +599,7 @@ const UnifiedDashboard = ({ routePrefix: routePrefixProp }) => {
         case 'history':
           return <SuperAdminHistory />;
         case 'helpdesk':
-          return <PasswordHelpDesk api={superAdminAPI} />;
+          return <PasswordHelpDesk api={superAdminAPI} canEditLimit />;
         case 'finals':
           return (
             <AdminFinals isSuperAdmin competitionId={selectedCompetition || null}

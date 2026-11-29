@@ -84,6 +84,12 @@ export const superAdminAPI = {
     setEntryStatus: (competitionId, teamId, data) => api.post(`/superadmin/fix/entries/${competitionId}/${teamId}/status`, data),
     recordMoney: (competitionId, teamId, data) => api.post(`/superadmin/fix/entries/${competitionId}/${teamId}/money`, data),
   },
+  // Password Help Desk: the shared helpdesk calls plus the Super Admin's email limit form.
+  helpdesk: {
+    ...superAdminBase.helpdesk,
+    /** @param {{dailyLimit: number, reserve: number, reason: string}} data */
+    updateEmailSettings: (data) => api.put('/superadmin/helpdesk/email-settings', data),
+  },
   createPlayerPaymentOrder: (data) => api.post('/superadmin/players/payment/create', data),
   verifyPlayerPaymentAndAdd: (data) => {
     return api.post('/superadmin/players/payment/verify', data);

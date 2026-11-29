@@ -39,8 +39,8 @@ beforeAll(() => {
 beforeEach(async () => {
   csrf = (await request(app).get('/api/csrf-token')).body.csrfToken;
   const email = container.resolve('emailService');
-  email.quotaExhaustedUntil = null;
-  email.sentAt = [];
+  email.localHeldUntil = null;
+  email.ledger._settings = null;
 });
 
 afterEach(() => {
@@ -356,5 +356,22 @@ describe('switched off', () => {
     await forgot('alpha@example.com', 'coach');
     await new Promise((r) => setTimeout(r, 100));
     expect(await col('passwordresetrequests').countDocuments()).toBe(0);
+  });
+});
+
+describe('email limit settings', () => {
+  it('the Super Admin changes the limit and reserve with a reason; it is recorded and the banner reads it; an Admin cannot', async () => {
+    const ids = await seed();
+    const O = as(ids.owner);
+    expect((await O.send('put', '/api/superadmin/helpdesk/email-settings', { dailyLimit: 400, reserve: 80 })).status).toBe(400);
+    expect((await O.send('put', '/api/superadmin/helpdesk/email-settings', { dailyLimit: 50, reserve: 60, reason: REASON })).status).toBe(400);
+    const res = await O.send('put', '/api/superadmin/helpdesk/email-settings', { dailyLimit: 400, reserve: 80, reason: REASON });
+    expect(res.status).toBe(200);
+    expect(res.body.data).toMatchObject({ dailyLimit: 400, reserve: 80 });
+    const record = await col('auditlogs').findOne({ action: 'EMAIL_SETTINGS_UPDATED' });
+    expect(record.details).toMatchObject({ reason: REASON, changes: expect.arrayContaining([{ field: 'dailyLimit', from: 500, to: 400 }]) });
+    expect((await list(ids.adminA)).gmail).toMatchObject({ dailyLimit: 400, reserve: 80 });
+    expect((await as(ids.adminA).send('put', '/api/admin/helpdesk/email-settings', { dailyLimit: 10, reserve: 1, reason: REASON })).status).toBe(404);
+    expect((await as(ids.adminA).send('put', '/api/superadmin/helpdesk/email-settings', { dailyLimit: 10, reserve: 1, reason: REASON })).status).toBe(403);
   });
 });

@@ -64,4 +64,7 @@ still-valid code shown inline with no reason asked, New code (ConfirmDialog),
 Temporary password and Change email (`ReasonDialog` from SuperAdminHistory).
 History's "Show" has `Codes shown today` (`showFilter` → action
 `RESET_CODE_SHOWN` since local midnight). A 404 from the list = switched off.
-
+The banner reads the shared DB count: split by kind, "frees up" times, the
+reserve; "count is not available" when the server reports `degraded`. Super
+Admin only (`canEditLimit`): `EmailLimitForm` (daily limit + reserve, digits-only
+text inputs, ReasonDialog) → `superAdminAPI.helpdesk.updateEmailSettings`.

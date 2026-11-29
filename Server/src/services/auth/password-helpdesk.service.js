@@ -34,6 +34,7 @@ const { ValidationError, NotFoundError, AuthorizationError, BusinessRuleError } 
 const { SUPERADMIN_ROLES } = require('../../utils/security/competition-access.util');
 const { normalizeEmail } = require('../../utils/validation/sanitization.util');
 const { nameOf, loginOf } = require('./password-reset-log.service');
+const { requireReason } = require('../superadmin/correction.service');
 
 const REVEALS_PER_HOUR = 30;
 const LIST_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -144,9 +145,31 @@ class PasswordHelpdeskService {
 
   // ─── Read ───────────────────────────────────────────────────────────────
 
-  /** Gmail's state for the banner. */
-  gmailStatus() {
-    return this.email?.getQuotaStatus?.() || { provider: null, sentLast24h: 0, dailyLimit: 0, exhausted: false, quotaExhaustedUntil: null };
+  /** Gmail's state for the banner: the shared count from the database. */
+  async gmailStatus() {
+    const status = await this.email?.getQuotaStatus?.();
+    return status || { provider: null, sentLast24h: null, dailyLimit: null, reserve: null, exhausted: false, quotaExhaustedUntil: null, byKind: {}, freesUp: [] };
+  }
+
+  /**
+   * Change the daily limit and the reserve (Super Admin only; the route is
+   * mounted on /api/superadmin alone). Recorded in History with the reason.
+   */
+  async updateEmailSettings(actor, { dailyLimit, reserve, reason } = {}) {
+    if (!actor.isSuperAdmin) throw new AuthorizationError('Only the Super Admin can change the email limit');
+    const why = requireReason(reason);
+    const limit = Number(dailyLimit);
+    const keep = Number(reserve);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100000) throw new ValidationError('Daily limit must be a whole number from 1 to 100000');
+    if (!Number.isInteger(keep) || keep < 0 || keep >= limit) throw new ValidationError('Reserve must be a whole number from 0 to less than the daily limit');
+    const ledger = this.email?.ledger;
+    if (!ledger) throw new BusinessRuleError('Email settings are not available on this server');
+    const before = await ledger.updateSettings({ dailyLimit: limit, reserve: keep }, actor.id);
+    await this.corrections.record({
+      actor, entity: 'email', entityId: 'main', action: 'EMAIL_SETTINGS_UPDATED', label: 'Email daily limit', reason: why,
+      before, after: { dailyLimit: limit, reserve: keep }, fields: ['dailyLimit', 'reserve'],
+    });
+    return this.gmailStatus();
   }
 
   /**
@@ -183,7 +206,7 @@ class PasswordHelpdeskService {
       out.push(this._view(row, now, shown, hiddenReason));
     }
     return {
-      gmail: this.gmailStatus(),
+      gmail: await this.gmailStatus(),
       revealLimit: { perHour: REVEALS_PER_HOUR, left: Math.max(revealsLeft, 0) },
       requests: out,
     };

@@ -2729,6 +2729,12 @@ function buildPaths() {
     hd('/accounts/{type}/{accountId}/email', 'post', { operationId: 'HelpdeskChangeEmail', summary: 'Change a coach, player or judge email; signs the account out everywhere', parameters: hdParams, requestBody: withReason({ email: S.email, emailType: { type: 'string', enum: ['self', 'guardian'] } }, ['email']), responses: { 200: ok('Account'), ...VALIDATION_ERROR, ...scope, 409: errorResponse('Email already used') } });
   };
   helpdeskOps('/api/superadmin', 'Super admin', 'superadmin', 'sa');
+  saOp('/helpdesk/email-settings', 'put', {
+    operationId: 'saHelpdeskEmailSettings',
+    summary: 'Change the Gmail daily limit and the reserve kept for password resets (recorded in History)',
+    requestBody: withReason({ dailyLimit: { type: 'integer', minimum: 1, maximum: 100000 }, reserve: { type: 'integer', minimum: 0 } }, ['dailyLimit', 'reserve']),
+    responses: { 200: ok('The new email status'), ...VALIDATION_ERROR, 404: errorResponse('Help Desk switched off') },
+  });
   helpdeskOps('/api/admin', 'Admin', 'admin, superadmin', 'admin');
 
   const teamParam = [pathParam('teamId', 'Team')];

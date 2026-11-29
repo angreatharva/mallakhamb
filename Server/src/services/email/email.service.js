@@ -15,13 +15,8 @@ const NoneAdapter = require('./none.adapter');
 const { generateOTPEmail } = require('./templates/otp.template');
 const { generatePasswordResetEmail } = require('./templates/password-reset.template');
 const { generateNotificationEmail } = require('./templates/notification.template');
+const EmailLedger = require('./email-ledger');
 
-/**
- * What one personal Gmail account may send in a rolling 24 hours (Google's
- * figure; Server/docs/gmail-api-email.md). Shown on the Password Help Desk
- * beside the count of emails this process sent.
- */
-const DAILY_SEND_LIMIT = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const QUOTA_ERROR_CODE = 'EMAIL_QUOTA_EXHAUSTED';
 
@@ -88,12 +83,13 @@ class EmailService {
     this.healthCacheMs = 5 * 60 * 1000;
     this.healthCache = null;
     /*
-     * Rolling 24 h send counter and the "limit reached" flag (plan Part B and
-     * §5.5). Per process, in memory: after a restart the count starts at zero
-     * and the first refused send sets the flag again.
+     * The rolling 24 h count, the "limit reached" flag and the limit itself
+     * live in MongoDB (EmailLedger: EmailSendLog + EmailSettings, plan §5.5),
+     * shared by every VM and surviving restarts. `localHeldUntil` is this
+     * process's own copy of the flag, honoured even when the database is down.
      */
-    this.sentAt = [];
-    this.quotaExhaustedUntil = null;
+    this.ledger = new EmailLedger({ logger });
+    this.localHeldUntil = null;
     this.initialize();
   }
 
@@ -150,6 +146,11 @@ class EmailService {
    * @param {string} options.html - HTML content
    * @param {string} options.from - Sender email address (optional)
    * @param {boolean} options.queue - Queue email for async sending (default: false)
+   * @param {string} [options.kind] - what it is, for the daily count's split:
+   *   password_reset, password_changed, email_change, player_id, level_team,
+   *   qualifiers, certificates, other (default)
+   * @param {string} [options.reservationId] - a slot from ledger.reserve() this send uses
+   * @param {string} [options.competition] - the meet it is about, if any
    * @returns {Promise<Object>} Send result
    */
   async sendEmail(options) {
@@ -185,9 +186,10 @@ class EmailService {
   async sendWithRetry(options, attempt = 1) {
     // While the daily limit is reached every send would be refused anyway:
     // hold it without calling the provider (and without retries).
-    const heldUntil = this.quotaHeldUntil();
+    const heldUntil = await this.quotaHeldUntil();
     if (heldUntil) {
       this.metrics.business.emailSent(this.config.get('email.provider'), 'failed');
+      this._log(options, 'refused_quota');
       throw quotaError(heldUntil);
     }
 
@@ -197,22 +199,25 @@ class EmailService {
       // Track delivery
       this.trackDelivery(options.to, result);
       this.metrics.business.emailSent(this.config.get('email.provider'), 'sent');
-      this.recordSent();
+      this._log(options, 'sent');
 
       return result;
     } catch (error) {
       if (isQuotaRefusal(error)) {
         const until = retryTimeOf(error, Date.now());
-        this.quotaExhaustedUntil = until;
+        this.localHeldUntil = until;
+        // Shared: the other VM and Render stop sending too.
+        this.ledger.markQuotaExhausted(until);
         this.logger.error('Email provider refused: daily sending limit reached', {
           to: options.to, until: until.toISOString(), error: error.message,
         });
         this.metrics.business.emailSent(this.config.get('email.provider'), 'failed');
+        this._log(options, 'refused_quota');
         throw quotaError(until);
       }
       if (attempt < this.maxRetries) {
         const delay = this.retryDelay * Math.pow(2, attempt - 1); // Exponential backoff
-        
+
         this.logger.warn('Email send failed, retrying', {
           to: options.to,
           attempt,
@@ -238,46 +243,52 @@ class EmailService {
         attempts: attempt
       });
       this.metrics.business.emailSent(this.config.get('email.provider'), 'failed');
+      this._log(options, 'failed');
 
       throw error;
     }
   }
 
-  /** Count one accepted email in the rolling 24 h window. */
-  recordSent(now = Date.now()) {
-    this.sentAt.push(now);
-    this._pruneSent(now);
-  }
-
-  _pruneSent(now) {
-    const from = now - DAY_MS;
-    let i = 0;
-    while (i < this.sentAt.length && this.sentAt[i] <= from) i += 1;
-    if (i) this.sentAt.splice(0, i);
-  }
-
-  /** @returns {Date|null} when sending resumes, while the limit is reached */
-  quotaHeldUntil(now = Date.now()) {
-    if (this.quotaExhaustedUntil && this.quotaExhaustedUntil.getTime() > now) return this.quotaExhaustedUntil;
-    this.quotaExhaustedUntil = null;
-    return null;
+  /** Log the attempt in the shared count. Never awaited, never throws. */
+  _log(options, outcome) {
+    this.ledger.record({
+      kind: options.kind || 'other', outcome, competition: options.competition || null,
+      reservationId: options.reservationId || null,
+    });
   }
 
   /**
-   * For the Password Help Desk banner.
-   * @returns {{provider: string, sentLast24h: number, dailyLimit: number,
-   *   exhausted: boolean, quotaExhaustedUntil: string|null}}
+   * When sending resumes, while the daily limit is reached: the later of this
+   * process's own flag and the shared one (read through a ~30 s cache).
+   * @returns {Promise<Date|null>}
    */
-  getQuotaStatus(now = Date.now()) {
-    this._pruneSent(now);
-    const until = this.quotaHeldUntil(now);
-    return {
-      provider: this.config.get('email.provider'),
-      sentLast24h: this.sentAt.length,
-      dailyLimit: DAILY_SEND_LIMIT,
-      exhausted: !!until,
-      quotaExhaustedUntil: until ? until.toISOString() : null,
-    };
+  async quotaHeldUntil(now = Date.now()) {
+    let until = this.localHeldUntil && this.localHeldUntil.getTime() > now ? this.localHeldUntil : null;
+    if (!until) this.localHeldUntil = null;
+    try {
+      const settings = await this.ledger.settings();
+      const shared = settings.quotaExhaustedUntil ? new Date(settings.quotaExhaustedUntil) : null;
+      if (shared && shared.getTime() > now && (!until || shared > until)) until = shared;
+    } catch {
+      // The ledger never throws; this is only belt and braces.
+    }
+    return until;
+  }
+
+  /**
+   * For the Password Help Desk banner (and the certificates desk): the shared
+   * rolling-24 h count from the database, the split by kind, when sends free
+   * up, the limit, the reserve and the flag. `sentLast24h` is null (and
+   * `degraded` true) when the database cannot answer.
+   */
+  async getQuotaStatus(now = new Date()) {
+    const status = await this.ledger.status(now);
+    const local = this.localHeldUntil && this.localHeldUntil > now ? this.localHeldUntil : null;
+    if (local && (!status.quotaExhaustedUntil || local > new Date(status.quotaExhaustedUntil))) {
+      status.exhausted = true;
+      status.quotaExhaustedUntil = local.toISOString();
+    }
+    return { provider: this.config.get('email.provider'), ...status };
   }
 
   /**
@@ -414,6 +425,7 @@ class EmailService {
     const { subject, text, html } = generateOTPEmail(data);
 
     return this.sendEmail({
+      kind: 'password_reset',
       to,
       subject,
       text,
@@ -433,6 +445,7 @@ class EmailService {
     const { subject, text, html } = generatePasswordResetEmail(data);
 
     return this.sendEmail({
+      kind: 'password_changed',
       to,
       subject,
       text,
@@ -451,10 +464,12 @@ class EmailService {
    * @param {string} data.actionText - Action button text (optional)
    * @returns {Promise<Object>} Send result
    */
-  async sendNotification(to, data) {
+  async sendNotification(to, data, { kind = 'other', competition = null } = {}) {
     const { subject, text, html } = generateNotificationEmail(data);
 
     return this.sendEmail({
+      kind,
+      competition,
       to,
       subject,
       text,
@@ -529,6 +544,5 @@ class EmailService {
 }
 
 module.exports = EmailService;
-module.exports.DAILY_SEND_LIMIT = DAILY_SEND_LIMIT;
 module.exports.QUOTA_ERROR_CODE = QUOTA_ERROR_CODE;
 module.exports.isQuotaRefusal = isQuotaRefusal;
