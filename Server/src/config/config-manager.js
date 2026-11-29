@@ -180,6 +180,21 @@ class ConfigManager {
          */
         passwordHelpdesk: this.getBoolean('PASSWORD_HELPDESK_ENABLED', true)
       },
+      /**
+       * Participation certificates (docs/participation-certificates-plan.md).
+       * mode: live (default; each meet still has its own switch, off until the
+       * Super Admin turns it on) | dry-run (certificates are issued but hidden
+       * from the public page, coach emails go to dryRunTo only) | off (nothing
+       * is issued or emailed; templates can still be edited).
+       * mailReserve: emails kept free of the Gmail daily limit for password
+       * resets and other mail; the Email coaches desk never uses them.
+       */
+      certificates: {
+        mode: this.getString('CERTIFICATES_MODE', 'live'),
+        dryRunTo: this.getString('CERTIFICATES_DRYRUN_TO', ''),
+        mailReserve: this.getNumber('CERTIFICATES_MAIL_RESERVE', 100),
+        autoContinueHourIst: this.getNumber('CERTIFICATES_AUTO_CONTINUE_HOUR_IST', 7),
+      },
       redis: {
         url: this.getString('REDIS_URL', ''),
       },

@@ -120,6 +120,12 @@ services:
       # off is an incident action a Blueprint sync cannot undo.
       - key: PASSWORD_HELPDESK_ENABLED
         sync: false
+      # Participation certificates: live (default) | dry-run | off. Kill switch,
+      # dashboard-owned for the same reason as the Help Desk flag.
+      - key: CERTIFICATES_MODE
+        sync: false
+      - key: CERTIFICATES_DRYRUN_TO
+        sync: false
       # Email Configuration - Add in Render Dashboard (sensitive)
       - key: EMAIL_USER
         sync: false

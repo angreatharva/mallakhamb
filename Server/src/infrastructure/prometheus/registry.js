@@ -315,6 +315,17 @@ function createMetrics({ logger, env = process.env, collectDefaults = true } = {
     labelNames: ['provider', 'outcome'],
     registers: [registry],
   });
+  const certificatesIssued = new client.Counter({
+    name: 'mallakhamb_certificates_issued_total',
+    help: 'Participation certificates issued',
+    registers: [registry],
+  });
+  const certificateDownloads = new client.Counter({
+    name: 'mallakhamb_certificate_downloads_total',
+    help: 'Participation certificate downloads, by kind (pdf | zip)',
+    labelNames: ['kind'],
+    registers: [registry],
+  });
 
   const business = {
     scoreSubmitted(outcome) {
@@ -336,6 +347,12 @@ function createMetrics({ logger, env = process.env, collectDefaults = true } = {
         provider: pick(EMAIL_PROVIDERS, provider),
         outcome: outcome === 'sent' ? 'sent' : 'failed',
       });
+    },
+    certificatesIssued(n = 1) {
+      certificatesIssued.inc(Math.max(0, Number(n) || 0));
+    },
+    certificateDownloaded(kind) {
+      certificateDownloads.inc({ kind: kind === 'zip' ? 'zip' : 'pdf' });
     },
   };
 
@@ -370,6 +387,8 @@ const noopMetrics = Object.freeze({
     login() {},
     paymentWebhook() {},
     emailSent() {},
+    certificatesIssued() {},
+    certificateDownloaded() {},
   },
 });
 
