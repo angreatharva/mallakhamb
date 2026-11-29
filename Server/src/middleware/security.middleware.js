@@ -195,7 +195,10 @@ function createCorsMiddleware(container) {
       'X-RateLimit-Limit',
       'X-RateLimit-Remaining',
       'X-RateLimit-Reset',
-      'X-New-Token'
+      'X-New-Token',
+      // Certificate downloads: the file name, and the preview's fit warnings.
+      'Content-Disposition',
+      'X-Certificate-Warnings'
     ],
     maxAge: 86400 // 24 hours
   };

@@ -70,7 +70,8 @@ function AppContent() {
 
   const isAdminRoute = location.pathname.startsWith('/admin') || location.pathname.startsWith('/superadmin');
   const isHomePage = location.pathname === '/';
-  const isPublicScores = location.pathname === '/scores';
+  // The public Results and Certificates pages draw their own header.
+  const isPublicScores = location.pathname === '/scores' || location.pathname === '/certificates';
   /*
    * The two post-login chooser screens, for every role. Both own the full
    * viewport and carry their own "go back" affordances, so the navbar — which

@@ -305,6 +305,7 @@ const PublicScores = () => {
             {(view === 'team' ? teamFiltersSet : allFiltersSet) && (
               <Button variant="line" size="sm" icon={X} onClick={handleClearFilters}>Clear</Button>
             )}
+            <Button as={Link} to="/certificates" variant="ghost" size="sm">Certificates</Button>
             <AppearanceMenu />
           </div>
         </div>

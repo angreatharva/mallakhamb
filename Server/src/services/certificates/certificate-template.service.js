@@ -269,7 +269,8 @@ class CertificateTemplateService {
   async duplicate(actor, id) {
     const src = await this.withPdf(id);
     const copy = await CertificateTemplate.create({
-      name: `${src.name} (v${(src.version || 1) + 1})`.slice(0, 120),
+      // The version is shown next to the name everywhere; don't bake it in.
+      name: String(src.name || 'Certificate').replace(/\s*\(v\d+\)$/, '').slice(0, 120),
       version: (src.version || 1) + 1,
       parent: src._id,
       status: 'draft',

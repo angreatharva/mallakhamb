@@ -87,6 +87,8 @@ export default defineConfig([
     files: [
       'src/pages/judge/StopwatchFace.jsx', 'src/pages/judge/stopwatchPalette.js', 'src/pages/public/home/runtime/**/*.js',
       'eslint-rules/**/*.js', 'public/appearance-init.js', 'tailwind.config.js',
+      // The default PRINT ink of certificate fields (data, editable per field).
+      'src/components/certificates/certificateInk.js',
     ],
     rules: {
       'design-system/no-hardcoded-colors': 'off',

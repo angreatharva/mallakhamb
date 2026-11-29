@@ -186,13 +186,12 @@ class ConfigManager {
        * Super Admin turns it on) | dry-run (certificates are issued but hidden
        * from the public page, coach emails go to dryRunTo only) | off (nothing
        * is issued or emailed; templates can still be edited).
-       * mailReserve: emails kept free of the Gmail daily limit for password
-       * resets and other mail; the Email coaches desk never uses them.
+       * The daily limit and the reserve kept for password resets are NOT
+       * here: they live in EmailSettings (Super Admin, Help Desk tab).
        */
       certificates: {
         mode: this.getString('CERTIFICATES_MODE', 'live'),
         dryRunTo: this.getString('CERTIFICATES_DRYRUN_TO', ''),
-        mailReserve: this.getNumber('CERTIFICATES_MAIL_RESERVE', 100),
         autoContinueHourIst: this.getNumber('CERTIFICATES_AUTO_CONTINUE_HOUR_IST', 7),
       },
       redis: {

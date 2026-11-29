@@ -803,6 +803,11 @@ function createAdminRoutes(container) {
   // checked by PasswordHelpdeskService on each call.
   require('./password-helpdesk.routes')(router, container, [authMiddleware, authorize]);
 
+  // ==================== Participation certificates ====================
+  // The meets this admin runs (scope checked by CertificateService per call):
+  // settings (read), board, downloads, QR/poster and the Email coaches desk.
+  require('./certificates.routes').mountCertificateAdminRoutes(router, container, [authMiddleware, authorize]);
+
   return router;
 }
 

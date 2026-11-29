@@ -260,7 +260,7 @@
       "runtimeExecutable": "node",
       "runtimeArgs": [
         "-e",
-        "Object.assign(process.env,{PORT:'5010',MONGODB_URI:'mongodb://127.0.0.1:27017/mallakhamb_helpdesk_check',BACKUP_URI:'mongodb://127.0.0.1:27017/mallakhamb_helpdesk_check',NODE_ENV:'development',MIGRATE_ON_START:'false',RATE_LIMIT_ENABLED:'false',EMAIL_PROVIDER:'none',CORS_ORIGINS:'http://localhost:5179',CLIENT_URL:'http://localhost:5179',JWT_SECRET:require('crypto').randomBytes(32).toString('hex'),KEEP_ALIVE:'false',OCR_URL:'',RAZORPAY_KEY_ID:'',RAZORPAY_KEY_SECRET:''});require('child_process').spawn('npm',['start'],{stdio:'inherit',shell:true}).on('exit',c=>process.exit(c))"
+        "Object.assign(process.env,{PORT:'5010',MONGODB_URI:'mongodb://127.0.0.1:27017/mallakhamb_helpdesk_check',BACKUP_URI:'mongodb://127.0.0.1:27017/mallakhamb_helpdesk_check',NODE_ENV:'development',MIGRATE_ON_START:'false',RATE_LIMIT_ENABLED:'false',EMAIL_PROVIDER:'none',CORS_ORIGINS:'http://localhost:5179',CLIENT_URL:'http://localhost:5179',CORS_ORIGINS:'http://localhost:5179,http://localhost:5173',JWT_SECRET:require('crypto').randomBytes(32).toString('hex'),KEEP_ALIVE:'false',OCR_URL:'',RAZORPAY_KEY_ID:'',RAZORPAY_KEY_SECRET:''});require('child_process').spawn('npm',['start'],{stdio:'inherit',shell:true}).on('exit',c=>process.exit(c))"
       ],
       "cwd": "Server",
       "port": 5010,
@@ -276,6 +276,28 @@
       "cwd": "Web",
       "port": 5179,
       "//": "The SPA against api-helpdesk-check (:5010)."
+    },
+    {
+      "name": "api-certs",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "Object.assign(process.env,{PORT:'5002',MONGODB_URI:'mongodb://127.0.0.1:27017/mallakhamb_certs',BACKUP_URI:'mongodb://127.0.0.1:27017/mallakhamb_certs',NODE_ENV:'development',MIGRATE_ON_START:'false',RATE_LIMIT_ENABLED:'false',EMAIL_PROVIDER:'none',EMAIL_CAPTURE:'true',RAZORPAY_KEY_ID:'',RAZORPAY_KEY_SECRET:'',DISCOUNT_CODE_ENABLED:'true',DISCOUNT_CODE:'CERTSLOCAL',METRICS_TOKEN:'certs-local-metrics',KEEP_ALIVE:'false',FRONTEND_URL:'http://localhost:5179',CLIENT_URL:'http://localhost:5179',CORS_ORIGINS:'http://localhost:5179,http://localhost:5173',CERTIFICATES_MODE:'live',CERTIFICATES_DRYRUN_TO:'certs-dryrun@example.com'});require('child_process').spawn('npm',['start'],{stdio:'inherit',shell:true}).on('exit',c=>process.exit(c))"
+      ],
+      "cwd": "Server",
+      "port": 5002,
+      "//": "Participation certificates local check: throw-away mallakhamb_certs, mail captured (e2e_outbox), discount on. Seed with setupApi.js using the same env + SEED_API_URL=http://localhost:5002."
+    },
+    {
+      "name": "web-certs",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "process.env.VITE_API_URL='http://localhost:5002/api';require('child_process').spawn('npx',['vite','--port','5179','--strictPort'],{stdio:'inherit',shell:true}).on('exit',c=>process.exit(c))"
+      ],
+      "cwd": "Web",
+      "port": 5179,
+      "//": "The SPA against api-certs (:5002)."
     }
   ]
 }

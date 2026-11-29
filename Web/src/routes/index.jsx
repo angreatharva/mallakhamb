@@ -38,6 +38,8 @@ import {
   CoachCodeReset,
   ResetPassword,
   PublicScores,
+  PublicCertificates,
+  CoachCertificates,
   LookSpecimen,
   UnifiedRegister,
   NotFound,
@@ -148,6 +150,7 @@ export default function AppRoutes({ location }) {
       <Routes location={location}>
         <Route path="/" element={<Home />} />
         <Route path="/scores" element={<PublicScores />} />
+        <Route path="/certificates" element={<PublicCertificates />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/reset-password/coach" element={<CoachCodeReset />} />
@@ -183,6 +186,7 @@ export default function AppRoutes({ location }) {
           <Route path="dashboard" element={<CoachDashboard />} />
           <Route path="payment" element={<CoachPayment />} />
           {COACH_PAPER_FORM_ENABLED && <Route path="paper-form" element={<CoachPaperForm />} />}
+          <Route path="certificates" element={<CoachCertificates />} />
           <Route path="profile" element={<AccountProfile />} />
         </Route>
 

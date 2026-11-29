@@ -124,6 +124,8 @@ function createSuperAdminRoutes(container) {
   // Password Help Desk (participation-certificates-plan.md, Part B): every
   // account but the owner's own. Already behind auth + requireSuperAdmin.
   require('./password-helpdesk.routes')(router, container, [], { owner: true });
+  // Participation certificates: the template library + every meet.
+  require('./certificates.routes').mountCertificateAdminRoutes(router, container, [], { templates: true });
 
   return router;
 }

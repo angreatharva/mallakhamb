@@ -1,6 +1,6 @@
 # Participation Certificates — Plan
 
-Status: PLAN, rev 4 (2026-11-29): certificates page on the website with filters; coach email is a manual, budgeted bulk send by Admin/Super Admin. Part B (Help Desk) is LIVE (62125dc).
+Status: BUILT 2026-11-29 on feature/participation-certificates (rev 4 design). Part B (Help Desk) LIVE (62125dc); durable email counter on claude/email-send-log (merged into the feature branch). Server details: Server/MEMORY/modules/certificates.md.
 Owner request: the Super Admin uploads a certificate template (PDF or image) once, the
 system finds the fields, the Super Admin checks them once, and from then on every
 player who performs at a meet gets a filled-in participation certificate, issued **once per meet** as soon as

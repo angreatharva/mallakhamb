@@ -428,6 +428,7 @@ const CoachDashboard = () => {
       fixed
       role="coach"
       segment={user ? (user.firstName || user.name) : null}
+      nav={[{ to: '/coach/dashboard', label: 'Team' }, { to: '/coach/certificates', label: 'Certificates' }]}
       extra={<CompetitionSelector userType="coach" />}
       onLogout={handleLogout}
     />

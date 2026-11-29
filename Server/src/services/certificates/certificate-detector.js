@@ -84,7 +84,7 @@ function linesOf(items) {
 
 const norm = (t) => String(t || '').toLowerCase().replace(/[’`]/g, "'").replace(/[^a-z']/g, '');
 
-function textField(key, bind, label, line, labelItem, rightEdge) {
+function textField(key, bind, label, line, labelItem, rightEdge, textCase = 'title') {
   const x = labelItem.x + labelItem.w + Math.max(8, labelItem.h * 0.4);
   const h = labelItem.h * 1.5;
   // Baseline a few points above the label's, so descenders clear the printed underline.
@@ -99,7 +99,7 @@ function textField(key, bind, label, line, labelItem, rightEdge) {
     size: round(labelItem.h),
     minSize: round(Math.max(8, labelItem.h * 0.55)),
     align: 'left',
-    case: 'title',
+    case: textCase,
     color: '#2E2A7A',
   };
 }
@@ -176,15 +176,17 @@ async function detect(pdfBytes) {
       return r > x + 100 ? r : size.width - x;
     };
 
+    // Team names keep their own letters ("DSOM-A", "SGAM Dadar"); title case
+    // would turn acronyms into "Dsom-A". Player names are tidied to "Arya Patil".
     const labelled = [
-      ['name', 'player.fullName', 'Player name', NAME_LABEL],
-      ['institution', 'team.name', 'Team / institution', TEAM_LABEL],
+      ['name', 'player.fullName', 'Player name', NAME_LABEL, 'title'],
+      ['institution', 'team.name', 'Team / institution', TEAM_LABEL, 'as-is'],
     ];
-    for (const [key, bind, label, re] of labelled) {
+    for (const [key, bind, label, re, textCase] of labelled) {
       const line = lines.find((l) => re.test(l.text) || re.test(l.items[0].str.trim()));
       if (!line) continue;
       const item = line.items[0];
-      fields.push(textField(key, bind, label, line, item, rightEdgeFor(item.x)));
+      fields.push(textField(key, bind, label, line, item, rightEdgeFor(item.x), textCase));
     }
 
     const gender = choiceWords(words, 'entry.gender');

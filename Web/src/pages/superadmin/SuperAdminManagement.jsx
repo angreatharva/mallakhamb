@@ -1,3 +1,4 @@
+import CompetitionCertificateSection from '@/components/certificates/CompetitionCertificateSection';
 import {
   useState, useEffect, useCallback, useId,
   createContext, useContext, Children, isValidElement, cloneElement,
@@ -1463,6 +1464,15 @@ const SuperAdminManagement = () => {
             </div>
           </div>
         </div>
+
+        {/* Participation certificates (saved on their own button) */}
+        {editingCompetition ? (
+          <CompetitionCertificateSection competitionId={String(editingCompetition._id)} />
+        ) : (
+          <p className="type-caption text-fg-muted m-0">
+            Participation certificates: create the competition first, then open Edit (or the Certificates tab) to switch them on.
+          </p>
+        )}
 
         {/* Assign Admins (create only) */}
         {!editingCompetition && (

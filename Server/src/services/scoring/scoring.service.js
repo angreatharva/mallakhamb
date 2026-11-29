@@ -402,6 +402,14 @@ class ScoringService {
    * @private
    */
   async _afterScoreChange(doc) {
+    // Participation certificates: a published score may earn one. Debounced,
+    // and never allowed to fail a score save.
+    try {
+      const meetId = doc?.competition?._id || doc?.competition;
+      if (meetId) this.certificates?.nudge?.(String(meetId));
+    } catch (error) {
+      this.logger.error('Certificate nudge failed', { error: error.message });
+    }
     try {
       if (!this.qualificationService || !doc) return;
       const type = toCompetitionTypeSlug(doc.competitionType);

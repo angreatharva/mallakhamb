@@ -101,6 +101,15 @@ if (require.main === module) {
         logger.error('Competition status sweeper failed to start', { error: err.message });
       });
 
+    // Participation certificates: re-checks meets that are on every few
+    // minutes (a nudge lost to a restart costs minutes, not a certificate),
+    // and drains "continue automatically" coach emails.
+    try {
+      container.resolve('certificateService').start();
+    } catch (err) {
+      logger.error('Certificate heartbeat failed to start', { error: err.message });
+    }
+
     // Keep Render's free plan from sleeping: pings our own public URL.
     // Off unless RENDER_EXTERNAL_URL or KEEP_ALIVE_URL is set.
     require('./src/infrastructure/keep-alive').startKeepAlive({ logger });

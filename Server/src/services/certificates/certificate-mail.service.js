@@ -38,26 +38,30 @@ class CertificateMailService {
     this.gapMs = GAP_MS;
   }
 
-  reserve() {
-    const r = Number(this.config.get('certificates.mailReserve'));
-    return Number.isFinite(r) && r >= 0 ? r : 100;
-  }
-
-  /** The shared Gmail picture: limit, used, reserve, what certificates may use now. */
-  quota() {
-    const q = this.email?.getQuotaStatus ? this.email.getQuotaStatus() : { sentLast24h: 0, dailyLimit: 500, exhausted: false, quotaExhaustedUntil: null };
-    const reserve = this.reserve();
-    const allowance = q.exhausted ? 0 : Math.max(0, (q.dailyLimit || 500) - reserve - (q.sentLast24h || 0));
+  /**
+   * The shared Gmail picture (EmailService → EmailLedger, durable in MongoDB):
+   * limit, used in the last 24 h, the reserve kept for password resets, and
+   * what the certificates desk may use now (`allowance`).
+   */
+  async quota() {
+    const q = this.email?.getQuotaStatus ? await this.email.getQuotaStatus() : {};
+    const dailyLimit = q.dailyLimit || 500;
+    const reserve = Number.isFinite(q.reserve) ? q.reserve : 100;
+    const sent = q.sentLast24h;
+    let allowance = Number.isFinite(q.availableForBulk) ? q.availableForBulk : Math.max(0, dailyLimit - reserve - (sent || 0));
+    if (q.exhausted || q.degraded) allowance = 0;
     return {
       provider: q.provider || null,
-      dailyLimit: q.dailyLimit || 500,
-      sentLast24h: q.sentLast24h || 0,
+      dailyLimit,
+      sentLast24h: sent,
+      reserved: q.reserved || 0,
       reserve,
       allowance,
       exhausted: !!q.exhausted,
+      degraded: !!q.degraded,
       quotaExhaustedUntil: q.quotaExhaustedUntil || null,
-      byKind: q.byKind || null,
-      freesUp: q.freesUp || null,
+      byKind: q.byKind || {},
+      freesUp: q.freesUp || [],
       mode: this.certificates.mode(),
     };
   }
@@ -113,7 +117,7 @@ class CertificateMailService {
       };
     }).sort((a, b) => a.teamName.localeCompare(b.teamName));
     const totals = rows.reduce((t, r) => { t[r.state] = (t[r.state] || 0) + 1; return t; }, {});
-    return { quota: this.quota(), coaches: rows, totals, queued: rows.filter((r) => r.state === 'queued').length };
+    return { quota: await this.quota(), coaches: rows, totals, queued: rows.filter((r) => r.state === 'queued').length };
   }
 
   /**
@@ -198,7 +202,7 @@ class CertificateMailService {
 
   async _left(competitionId) {
     const left = await CertificateEmail.countDocuments({ competition: competitionId, status: 'queued' });
-    return { left, quota: this.quota() };
+    return { left, quota: await this.quota() };
   }
 
   /** Serialise drains in this process. */
@@ -214,9 +218,6 @@ class CertificateMailService {
     let stoppedBy = null;
     const settingsCache = new Map();
     while (sent + failed < limit) {
-      const q = this.quota();
-      if (q.exhausted) { stoppedBy = 'gmail-limit'; break; }
-      if (q.allowance <= 0) { stoppedBy = 'daily-limit'; break; }
       const filter = { status: 'queued' };
       if (competitionId) filter.competition = competitionId;
       if (autoOnly) filter.autoContinue = true;
@@ -227,8 +228,20 @@ class CertificateMailService {
         { sort: { queuedAt: 1 }, new: true }
       ).lean();
       if (!row) { stoppedBy = stoppedBy || 'done'; break; }
+      // One slot of today's allowance, reserved atomically across every
+      // process (EmailLedger): two admins pressing Send can't overshoot.
       // eslint-disable-next-line no-await-in-loop
-      const outcome = await this._sendOne(row, settingsCache);
+      const slot = await this._reserveSlot(row.competition);
+      if (!slot.granted) {
+        // eslint-disable-next-line no-await-in-loop
+        await CertificateEmail.updateOne({ _id: row._id }, { $set: { status: 'queued', leaseUntil: null }, $inc: { attempts: -1 } });
+        // eslint-disable-next-line no-await-in-loop
+        const q = await this.quota();
+        stoppedBy = q.exhausted ? 'gmail-limit' : 'daily-limit';
+        break;
+      }
+      // eslint-disable-next-line no-await-in-loop
+      const outcome = await this._sendOne(row, settingsCache, slot.ids[0]);
       if (outcome === 'sent') sent += 1;
       else if (outcome === 'quota') { stoppedBy = 'gmail-limit'; break; } else failed += 1;
       // eslint-disable-next-line no-await-in-loop
@@ -243,7 +256,16 @@ class CertificateMailService {
     return { sent, failed, stoppedBy };
   }
 
-  async _sendOne(row, settingsCache) {
+  async _reserveSlot(competition) {
+    const ledger = this.email?.ledger;
+    if (!ledger?.reserve) {
+      const q = await this.quota();
+      return q.allowance > 0 ? { granted: 1, ids: [null] } : { granted: 0, ids: [] };
+    }
+    return ledger.reserve({ n: 1, kind: 'certificates', competition });
+  }
+
+  async _sendOne(row, settingsCache, reservationId = null) {
     const key = String(row.competition);
     if (!settingsCache.has(key)) {
       const s = await CertificateMeet.findOne({ competition: row.competition }).lean();
@@ -267,11 +289,16 @@ class CertificateMailService {
       to = String(this.config.get('certificates.dryRunTo') || '').trim();
       if (!to) {
         await CertificateEmail.updateOne({ _id: row._id }, { $set: { status: 'failed', lastError: 'Dry run: CERTIFICATES_DRYRUN_TO is not set', leaseUntil: null } });
+        if (reservationId) await this.email?.ledger?.release?.([reservationId]);
         return 'failed';
       }
     }
     try {
-      const result = await this.email.sendEmail({ to, subject: dry ? `[DRY RUN for ${row.email}] ${subject}` : subject, text, html, kind: 'certificates' });
+      const result = await this.email.sendEmail({ to, subject: dry ? `[DRY RUN for ${row.email}] ${subject}` : subject, text, html,
+        kind: 'certificates',
+        competition: row.competition,
+        reservationId,
+      });
       await CertificateEmail.updateOne({ _id: row._id }, {
         $set: { status: 'sent', sentAt: new Date(), messageId: result?.messageId || null, certificatesIncluded: count, leaseUntil: null, lastError: null },
       });

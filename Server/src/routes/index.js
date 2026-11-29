@@ -258,6 +258,8 @@ function loadRoutes(app, container, options = {}) {
   // ============================================================
   // PUBLIC ROUTES (no authentication required)
   // ============================================================
+  // The public Certificates page (no auth; its own rate limits).
+  apiRouter.use('/public/certificates', require('./certificates.routes').createPublicCertificateRoutes(container));
   const publicRouter = createPublicRoutes(container);
   apiRouter.use('/public', publicRouter);
 

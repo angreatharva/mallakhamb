@@ -88,6 +88,11 @@ const RequestCoalescingMiddleware = require('../middleware/request-coalescing.mi
 // Phase 2A — Redis + token invalidation
 const RedisClient = require('./redis-client');
 const TokenInvalidationService = require('../services/auth/token-invalidation.service');
+// Participation certificates (docs/participation-certificates-plan.md). Required
+// here, not lazily, so their models are registered before index reconciliation.
+const CertificateService = require('../services/certificates/certificate.service');
+const CertificateTemplateService = require('../services/certificates/certificate-template.service');
+const CertificateMailService = require('../services/certificates/certificate-mail.service');
 const { setTokenInvalidationService } = require('../utils/security/token-invalidation.util');
 
 
@@ -116,6 +121,20 @@ function withQualification(c, service) {
   Object.defineProperty(service, 'qualificationService', {
     get: () => c.resolve('qualificationService'), configurable: true,
   });
+  return service;
+}
+
+/**
+ * Every score write and lock nudges the certificate reconciler (debounced).
+ * Resolved lazily, so harnesses that never touch certificates are unchanged.
+ */
+function withCertificates(c, service) {
+  service.certificates = {
+    nudge: (competitionId) => {
+      if (c.has && !c.has('certificateService')) return;
+      c.resolve('certificateService').nudge(competitionId);
+    },
+  };
   return service;
 }
 
@@ -382,6 +401,30 @@ function bootstrap() {
     c.resolve('competitionRepository'),
     c.resolve('logger')
   ), 'singleton');
+  // Participation certificates: issuing + public page + coach/admin lists,
+  // the template library, and the Email coaches desk. The heartbeat is started
+  // from server.js, never here (harnesses build containers without a server).
+  container.register('certificateService', (c) => {
+    const service = new CertificateService({
+      config: c.resolve('config'),
+      logger: c.resolve('logger'),
+      correctionService: c.resolve('correctionService'),
+      metrics: c.resolve('metrics'),
+    });
+    service.mail = new CertificateMailService({
+      config: c.resolve('config'),
+      logger: c.resolve('logger'),
+      emailService: c.resolve('emailService'),
+      certificateService: service,
+      correctionService: c.resolve('correctionService'),
+    });
+    return service;
+  }, 'singleton');
+  container.register('certificateMailService', (c) => c.resolve('certificateService').mail, 'singleton');
+  container.register('certificateTemplateService', (c) => new CertificateTemplateService({
+    logger: c.resolve('logger'),
+    correctionService: c.resolve('correctionService'),
+  }), 'singleton');
   // The owner's correction record + History (docs/archive/superadmin-control-plan.md).
   container.register('correctionService', (c) => new CorrectionService({
     auditLogRepository: c.resolve('auditLogRepository'),
@@ -531,7 +574,7 @@ function bootstrap() {
     otpService: c.resolve('otpService'),
     logger: c.resolve('logger'),
   }), 'singleton');
-  container.register('scoringService', (c) => withQualification(c, new ScoringService(
+  container.register('scoringService', (c) => withCertificates(c, withQualification(c, new ScoringService(
     c.resolve('scoreRepository'),
     c.resolve('competitionRepository'),
     c.resolve('playerRepository'),
@@ -545,7 +588,7 @@ function bootstrap() {
     c.resolve('teamRepository'),
     c.resolve('metrics'),
     c.resolve('tieBreakDrawRepository')
-  )), 'singleton');
+  ))), 'singleton');
   // Validates a draw against the standing scoringService ranks; one-way.
   container.register('tieBreakDrawService', (c) => withQualification(c, new TieBreakDrawService({
     tieBreakDrawRepository: c.resolve('tieBreakDrawRepository'),

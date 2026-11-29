@@ -153,7 +153,10 @@ class CertificateService {
       return warnings;
     }
     const onTemplate = new Set(field.options.map((o) => o.value));
-    const byGender = meet.apparatusByGender || {};
+    // Stored per competition type, then gender ({competition_1: {Male: [...]}});
+    // older meets have the gender level only. The certificate reads Competition I.
+    const raw = meet.apparatusByGender || {};
+    const byGender = raw.competition_1 || (raw.Male || raw.Female ? raw : {});
     for (const gender of ['Male', 'Female']) {
       const missing = sortApparatus(byGender[gender] || []).filter((a) => !onTemplate.has(a));
       if (missing.length) {
@@ -446,8 +449,6 @@ class CertificateService {
       CertificateIssue.distinct('snapshot.ageGroup', facetBase),
       CertificateIssue.distinct('snapshot.apparatus', facetBase),
     ]);
-    const labels = new Map();
-    for (const it of items) labels.set(it.snapshot.ageGroup, it.snapshot.ageGroupLabel || it.snapshot.ageGroup);
     const ageLabels = new Map((await CertificateIssue.aggregate([
       { $match: facetBase }, { $group: { _id: '$snapshot.ageGroup', label: { $first: '$snapshot.ageGroupLabel' } } },
     ])).map((r) => [r._id, r.label || r._id]));
@@ -674,9 +675,21 @@ class CertificateService {
     return mongoose.model('Competition').findById(competitionId).select('name place startDate endDate').lean();
   }
 
+  /**
+   * The template a meet's certificates are drawn with: the meet's CURRENT one
+   * (so switching to a corrected template fixes certificates already issued),
+   * else the one the certificate was issued with. The snapshot (name, team,
+   * gender, apparatus) stays frozen either way.
+   */
+  async _templateIdFor(competitionId, fallback) {
+    const s = await CertificateMeet.findOne({ competition: competitionId }).select('template').lean();
+    return s?.template || fallback;
+  }
+
   /** One certificate → {bytes, fileName}. Counts the download. */
   async pdfFor(issue, { count = true } = {}) {
-    const [template, meet] = await Promise.all([this._template(issue.template), this._meetForRender(issue.competition)]);
+    const templateId = await this._templateIdFor(issue.competition, issue.template);
+    const [template, meet] = await Promise.all([this._template(templateId), this._meetForRender(issue.competition)]);
     const [out] = await render(template, [{ snapshot: issue.snapshot, issue }], meet);
     if (count) {
       CertificateIssue.updateOne({ _id: issue._id }, { $inc: { downloads: 1 }, $set: { lastDownloadedAt: new Date() } }).catch(() => {});
@@ -707,18 +720,21 @@ class CertificateService {
    * @param {{issues: Array, competitionId: string}} set
    */
   async streamZip(set, res, zipName) {
+    // archiver 8: classes, not the old archiver('zip') factory.
     // eslint-disable-next-line global-require
-    const archiver = require('archiver');
+    const { ZipArchive } = require('archiver');
+    const meetTemplate = await this._templateIdFor(set.competitionId, null);
     const byTemplate = new Map();
     for (const i of set.issues) {
-      const k = String(i.template);
+      const k = String(meetTemplate || i.template);
       if (!byTemplate.has(k)) byTemplate.set(k, []);
       byTemplate.get(k).push(i);
     }
     const meet = await this._meetForRender(set.competitionId);
+    const zip = new ZipArchive({ zlib: { level: 1 } });
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', contentDisposition('attachment', zipName));
-    const zip = archiver('zip', { zlib: { level: 1 } });
+    res.setHeader('Cache-Control', 'private, no-store');
     zip.on('warning', (e) => this.logger.warn('Certificate ZIP warning', { error: e.message }));
     zip.pipe(res);
     const used = new Set();

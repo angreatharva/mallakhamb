@@ -60,6 +60,7 @@ automatic Competition II/III finals behind an admin Finalize gate (016).
 | `src/services/stats/`, `src/utils/stats/` | Profile Stats + judge Fairness, published-mark rule, slip authorship — [modules/stats.md](modules/stats.md) |
 | `src/services/scoring/qualification.service.js`, `src/utils/scoring/qualification.util.js`, `src/models/Qualification.js` | Automatic finals (Comp I → II/III), Finalize gate, All-ages category — [modules/scoring.md](modules/scoring.md) |
 | `src/services/team/player-team*.service.js`, `src/utils/data/age-eligibility.util.js` | Team final per level, Super Admin Players page, COP age rule — [modules/team.md](modules/team.md) |
+| `src/services/certificates/`, `src/models/Certificate*.js`, `src/routes/certificates.routes.js` | Participation certificates: templates, issue once per meet from published scores, public page + QR, coach/admin lists, Email coaches desk — [modules/certificates.md](modules/certificates.md) |
 | `src/errors/` | Error taxonomy — [02-CONVENTIONS.md](02-CONVENTIONS.md) |
 | `src/migrations/` | Schema/data migrations — [04-DATA-MODEL.md](04-DATA-MODEL.md) |
 | `scripts/` | Seed/ops/perf scripts — [13-SCRIPTS-AND-OPS.md](13-SCRIPTS-AND-OPS.md) |

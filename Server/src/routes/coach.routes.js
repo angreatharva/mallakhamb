@@ -479,6 +479,9 @@ function createCoachRoutes(container) {
   router.get('/finals', authMiddleware, coachAuth, validateCompetitionContext,
     (req, res, next) => container.resolve('qualificationController').forCoach(req, res, next));
 
+  // Participation certificates of the coach's own team(s), every meet.
+  require('./certificates.routes').mountCoachCertificateRoutes(router, container, [authMiddleware, coachAuth]);
+
   return router;
 }
 

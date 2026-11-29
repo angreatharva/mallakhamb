@@ -25,6 +25,8 @@ const SuperAdminFix = lazy(() => import('../superadmin/SuperAdminFix'));
 const SuperAdminHistory = lazy(() => import('../superadmin/SuperAdminHistory'));
 const AdminFinals = lazy(() => import('../admin/AdminFinals'));
 const PasswordHelpDesk = lazy(() => import('../shared/PasswordHelpDesk'));
+const CertificatesAdmin = lazy(() => import('@/components/certificates/CertificatesAdmin'));
+import { adminCertificatesAPI, superAdminCertificatesAPI } from '@/services/certificates.api';
 import { useAgeGroupValues, ageGroupLabel } from '../../hooks/useAgeGroups';
 import { logger } from '@/infrastructure/logger';
 import ConfirmDialog from '@/components/auth/ConfirmDialog';
@@ -249,6 +251,7 @@ const UnifiedDashboard = ({ routePrefix: routePrefixProp }) => {
     { id: 'history', label: 'History' },
     // Read reset codes when Gmail cannot deliver them (participation-certificates-plan.md, Part B).
     { id: 'helpdesk', label: 'Help Desk' },
+    { id: 'certificates', label: 'Certificates' },
   ] : [
     { id: 'dashboard', label: 'Dashboard' },
     { id: 'teams', label: 'Teams' },
@@ -260,6 +263,7 @@ const UnifiedDashboard = ({ routePrefix: routePrefixProp }) => {
     { id: 'transactions', label: 'Transactions' },
     { id: 'desk', label: 'Walk-in' },
     { id: 'helpdesk', label: 'Help Desk' },
+    { id: 'certificates', label: 'Certificates' },
   ];
   // The tabs are links (TabNav): the base tab is the dashboard route itself.
   const baseTab = isSuperAdmin ? 'overview' : 'dashboard';
@@ -282,8 +286,8 @@ const UnifiedDashboard = ({ routePrefix: routePrefixProp }) => {
     if (isSuperAdmin && activeTab === 'overview') {
       fetchCompetitions();
       fetchSuperAdminData();
-    } else if (isSuperAdmin && activeTab === 'finals') {
-      // The Finals tab has its own meet picker, which needs the list.
+    } else if (isSuperAdmin && (activeTab === 'finals' || activeTab === 'certificates')) {
+      // The Finals and Certificates tabs have their own meet picker, which needs the list.
       if (!competitions.length) fetchCompetitions();
       setLoading(false);
     } else if (!isSuperAdmin && activeTab === 'dashboard') {
@@ -600,6 +604,8 @@ const UnifiedDashboard = ({ routePrefix: routePrefixProp }) => {
           return <SuperAdminHistory />;
         case 'helpdesk':
           return <PasswordHelpDesk api={superAdminAPI} canEditLimit />;
+        case 'certificates':
+          return <CertificatesAdmin api={superAdminCertificatesAPI} isSuperAdmin competitions={competitions} />;
         case 'finals':
           return (
             <AdminFinals isSuperAdmin competitionId={selectedCompetition || null}
@@ -643,6 +649,8 @@ const UnifiedDashboard = ({ routePrefix: routePrefixProp }) => {
           return <AdminFinals competitionId={currentCompetition?._id ? String(currentCompetition._id) : null} />;
         case 'helpdesk':
           return <PasswordHelpDesk api={adminAPI} />;
+        case 'certificates':
+          return <CertificatesAdmin api={adminCertificatesAPI} competitionId={currentCompetition?._id ? String(currentCompetition._id) : null} />;
         default:
           return null;
       }

@@ -2737,6 +2737,64 @@ function buildPaths() {
   });
   helpdeskOps('/api/admin', 'Admin', 'admin, superadmin', 'admin');
 
+  // ── Participation certificates (docs/participation-certificates-plan.md) ──
+  // Templates under /api/superadmin only; meets, board, QR, email desk under
+  // both (an Admin is scoped to the meets they run by CertificateService).
+  const certFilters = [
+    queryParam('team', S.id, 'Team'), queryParam('gender', { type: 'string', enum: ['Male', 'Female'] }, 'Gender (from the entry)'),
+    queryParam('ageGroup', S.str, 'Age group'), queryParam('apparatus', S.str, 'Apparatus (pole / rope / hanging)'),
+    queryParam('q', S.str, 'Name contains'), queryParam('page', { type: 'integer', minimum: 1 }, 'Page (100 a page)'),
+  ];
+  const certBody = (properties, required) => ({ required: true, content: { 'application/json': { schema: inline(properties, required) } } });
+  const pdfOk = { 200: { description: 'PDF', content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } } } } };
+  const zipOk = { 200: { description: 'ZIP of PDFs (max 200)', content: { 'application/zip': { schema: { type: 'string', format: 'binary' } } } }, 422: errorResponse('More than 200 match: narrow the filter') };
+  const meetParam = [pathParam('competitionId', 'Competition')];
+  const certOps = (prefix, tag, roles, idPrefix, withTemplates) => {
+    const c = (path, method, config) => add(`${prefix}/certificates${path}`, method, op({ tag, roles, ...config, operationId: `${idPrefix}${config.operationId}` }));
+    const scope = { 403: errorResponse('Not a competition you run'), 404: errorResponse('Not found') };
+    if (withTemplates) {
+      const tplParam = [pathParam('templateId', 'Template')];
+      c('/catalogue', 'get', { operationId: 'CertCatalogue', summary: 'What a field can print, fonts and limits', responses: { 200: ok('{ bindings, fonts, limits }') } });
+      c('/templates', 'get', { operationId: 'CertTemplates', summary: 'Template library (not archived)', responses: { 200: ok('Templates') } });
+      c('/templates', 'post', { operationId: 'CertUpload', summary: 'Upload a template (raw PDF / PNG / JPEG body, max 8 MB); fields are proposed from the PDF text', parameters: [queryParam('name', S.str, 'Name'), queryParam('fileName', S.str, 'Original file name')], requestBody: { required: true, content: { 'application/pdf': { schema: { type: 'string', format: 'binary' } }, 'image/png': { schema: { type: 'string', format: 'binary' } }, 'image/jpeg': { schema: { type: 'string', format: 'binary' } } } }, responses: { 201: ok('{ template, notes }'), ...VALIDATION_ERROR } });
+      c('/templates/{templateId}', 'get', { operationId: 'CertTemplate', summary: 'One template (no PDF)', parameters: tplParam, responses: { 200: ok('Template'), ...scope } });
+      c('/templates/{templateId}', 'put', { operationId: 'CertSaveTemplate', summary: 'Save name and fields (draft only)', parameters: tplParam, requestBody: certBody({ name: S.str, fields: { type: 'array', items: { type: 'object' } } }), responses: { 200: ok('Template'), ...VALIDATION_ERROR, ...scope, 422: errorResponse('Verified templates are locked') } });
+      c('/templates/{templateId}', 'delete', { operationId: 'CertArchiveTemplate', summary: 'Archive a template not used by a meet that is on', parameters: tplParam, responses: { 200: ok('Template'), ...scope, 422: errorResponse('In use') } });
+      c('/templates/{templateId}/pdf', 'get', { operationId: 'CertTemplatePdf', summary: 'The template PDF (for the editor)', parameters: tplParam, responses: { ...pdfOk, ...scope } });
+      c('/templates/{templateId}/rename', 'post', { operationId: 'CertRenameTemplate', summary: 'Rename (any status)', parameters: tplParam, requestBody: certBody({ name: S.str }, ['name']), responses: { 200: ok('Template'), ...scope } });
+      c('/templates/{templateId}/preview', 'post', { operationId: 'CertPreview', summary: 'Sample certificates as one PDF (unsaved fields allowed); fit warnings in X-Certificate-Warnings', parameters: tplParam, requestBody: certBody({ fields: { type: 'array', items: { type: 'object' } }, outline: S.bool, longestName: S.str }), responses: { ...pdfOk, ...VALIDATION_ERROR, ...scope } });
+      c('/templates/{templateId}/verify', 'post', { operationId: 'CertVerify', summary: 'Verify (locks the template)', parameters: tplParam, responses: { 200: ok('Template'), ...scope, 422: errorResponse('Needs a Player name field') } });
+      c('/templates/{templateId}/duplicate', 'post', { operationId: 'CertDuplicate', summary: 'Copy as a new draft (next version)', parameters: tplParam, responses: { 201: ok('Template'), ...scope } });
+    }
+    c('/meets/{competitionId}', 'get', { operationId: 'CertSettings', summary: 'The meet’s certificate settings, counts, warnings and public link', parameters: meetParam, responses: { 200: ok('Settings'), ...scope } });
+    c('/meets/{competitionId}', 'put', { operationId: 'CertSaveSettings', summary: 'Switch on/off, template, public code, pause (Super Admin only)', parameters: meetParam, requestBody: certBody({ enabled: S.bool, paused: S.bool, templateId: S.id, publicCode: S.str }), responses: { 200: ok('Settings'), ...VALIDATION_ERROR, ...scope, 422: errorResponse('Template not verified') } });
+    c('/meets/{competitionId}/issue-now', 'post', { operationId: 'CertIssueNow', summary: 'Issue every certificate earned so far (also runs on its own)', parameters: meetParam, responses: { 200: ok('{ issued, skipped }'), ...scope } });
+    c('/meets/{competitionId}/list', 'get', { operationId: 'CertBoard', summary: 'Every certificate of the meet (incl. revoked and dry run), filtered', parameters: [...meetParam, ...certFilters], responses: { 200: ok('{ items, total, filters, counts }'), ...scope } });
+    c('/meets/{competitionId}/zip', 'get', { operationId: 'CertZip', summary: 'Filtered certificates as a ZIP', parameters: [...meetParam, ...certFilters], responses: { ...zipOk, ...scope } });
+    c('/meets/{competitionId}/qr.png', 'get', { operationId: 'CertQr', summary: 'QR code of the public link', parameters: meetParam, responses: { 200: { description: 'PNG', content: { 'image/png': { schema: { type: 'string', format: 'binary' } } } }, ...scope } });
+    c('/meets/{competitionId}/poster.pdf', 'get', { operationId: 'CertPoster', summary: 'A4 poster with the QR code', parameters: meetParam, responses: { ...pdfOk, ...scope } });
+    c('/meets/{competitionId}/reset-dry-run', 'post', { operationId: 'CertResetDryRun', summary: 'Delete dry-run certificates and emails (Super Admin)', parameters: meetParam, responses: { 200: ok('{ certificates, emails }'), ...scope } });
+    c('/issues/{issueId}/pdf', 'get', { operationId: 'CertIssuePdf', summary: 'One certificate (inline; dl=1 to download)', parameters: [pathParam('issueId', 'Certificate'), queryParam('dl', { type: 'string', enum: ['0', '1'] }, 'Download')], responses: { ...pdfOk, ...scope } });
+    c('/issues/{issueId}/revoke', 'post', { operationId: 'CertRevoke', summary: 'Revoke (with a reason) or restore a certificate (Super Admin)', parameters: [pathParam('issueId', 'Certificate')], requestBody: certBody({ reason: S.str, restore: S.bool }), responses: { 200: ok('{ id, status }'), ...scope } });
+    c('/issues/{issueId}', 'put', { operationId: 'CertCorrect', summary: 'Correct the printed name / team / gender / apparatus (Super Admin, with a reason)', parameters: [pathParam('issueId', 'Certificate')], requestBody: withReason({ fullName: S.str, teamName: S.str, gender: { type: 'string', enum: ['Male', 'Female'] }, apparatus: { type: 'array', items: S.str } }), responses: { 200: ok('Certificate'), ...VALIDATION_ERROR, ...scope } });
+    c('/meets/{competitionId}/email', 'get', { operationId: 'CertEmailStatus', summary: 'Email coaches desk: Gmail quota (limit, used, reserve, what certificates may use) and every coach with certificates', parameters: meetParam, responses: { 200: ok('{ quota, coaches, totals, queued }'), ...scope } });
+    c('/meets/{competitionId}/email/send', 'post', { operationId: 'CertEmailSend', summary: 'Queue coaches and send what today’s limit allows now; the rest stays queued', parameters: meetParam, requestBody: certBody({ coachIds: { type: 'array', items: S.id }, sendNow: { type: 'integer', minimum: 0 }, autoContinue: S.bool }, ['coachIds']), responses: { 200: ok('{ queued, skipped, sent, failed, left, stoppedBy, quota }'), ...VALIDATION_ERROR, ...scope } });
+    c('/meets/{competitionId}/email/continue', 'post', { operationId: 'CertEmailContinue', summary: 'Send the next slice of queued coach emails within today’s limit', parameters: meetParam, requestBody: certBody({ sendNow: { type: 'integer', minimum: 0 } }), responses: { 200: ok('{ sent, failed, left, stoppedBy, quota }'), ...scope } });
+    c('/meets/{competitionId}/email/cancel', 'post', { operationId: 'CertEmailCancel', summary: 'Remove queued coach emails', parameters: meetParam, requestBody: certBody({ coachIds: { type: 'array', items: S.id } }), responses: { 200: ok('{ cancelled }'), ...scope } });
+    c('/meets/{competitionId}/email/retry', 'post', { operationId: 'CertEmailRetry', summary: 'Put failed / uncertain coach emails back in the queue', parameters: meetParam, responses: { 200: ok('{ requeued }'), ...scope } });
+  };
+  certOps('/api/superadmin', 'Super admin', 'superadmin', 'sa', true);
+  certOps('/api/admin', 'Admin', 'admin, superadmin', 'admin', false);
+
+  add('/api/public/certificates/competitions', 'get', op({ tag: 'Public', auth: false, operationId: 'publicCertificateMeets', summary: 'Competitions with participation certificates on', responses: { 200: ok('Competitions') } }));
+  add('/api/public/certificates/list', 'get', op({ tag: 'Public', auth: false, operationId: 'publicCertificateList', summary: 'Issued certificates of a meet, filtered (the public Certificates page)', parameters: [queryParam('c', S.str, 'Public code of the meet', true), ...certFilters], responses: { 200: ok('{ meet, items, total, filters }'), 404: errorResponse('Unknown code') } }));
+  add('/api/public/certificates/zip', 'get', op({ tag: 'Public', auth: false, operationId: 'publicCertificateZip', summary: 'Filtered certificates as a ZIP (6 a minute per IP)', parameters: [queryParam('c', S.str, 'Public code of the meet', true), ...certFilters], responses: { ...zipOk, 404: errorResponse('Unknown code') } }));
+  add('/api/public/certificates/{issueId}/pdf', 'get', op({ tag: 'Public', auth: false, operationId: 'publicCertificatePdf', summary: 'One certificate (inline; dl=1 to download)', parameters: [pathParam('issueId', 'Certificate'), queryParam('dl', { type: 'string', enum: ['0', '1'] }, 'Download')], responses: { ...pdfOk, 404: errorResponse('Not found or not public') } }));
+  add('/api/coaches/certificates/competitions', 'get', op({ tag: 'Coaches', roles: 'coach', operationId: 'coachCertificateMeets', summary: 'Meets where the coach’s team has certificates', responses: { 200: ok('Competitions') } }));
+  add('/api/coaches/certificates', 'get', op({ tag: 'Coaches', roles: 'coach', operationId: 'coachCertificates', summary: 'The coach’s team certificates at a meet, filtered', parameters: [queryParam('competition', S.id, 'Competition', true), ...certFilters], responses: { 200: ok('{ items, total, filters, publicUrl }') } }));
+  add('/api/coaches/certificates/zip', 'get', op({ tag: 'Coaches', roles: 'coach', operationId: 'coachCertificateZip', summary: 'The coach’s team certificates as a ZIP', parameters: [queryParam('competition', S.id, 'Competition', true), ...certFilters], responses: { ...zipOk } }));
+  add('/api/coaches/certificates/{issueId}/pdf', 'get', op({ tag: 'Coaches', roles: 'coach', operationId: 'coachCertificatePdf', summary: 'One certificate of the coach’s own team', parameters: [pathParam('issueId', 'Certificate'), queryParam('dl', { type: 'string', enum: ['0', '1'] }, 'Download')], responses: { ...pdfOk, 404: errorResponse('Not found or not your team') } }));
+
   const teamParam = [pathParam('teamId', 'Team')];
   saOp('/fix/teams', 'get', { operationId: 'saSearchTeams', summary: 'Find teams by name or coach', parameters: [queryParam('q', S.str, 'Team or coach name / email'), queryParam('includeDeleted', S.bool, 'Include deleted teams (default true)')], responses: { 200: ok('Teams') } });
   saOp('/fix/teams/{teamId}', 'get', { operationId: 'saTeamDetail', summary: 'A team with its coaches, players and entries', parameters: teamParam, responses: { 200: ok('Team'), ...why } });
