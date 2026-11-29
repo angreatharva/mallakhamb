@@ -115,6 +115,11 @@ services:
         sync: false
       - key: OCR_TOKEN
         sync: false
+      # Password Help Desk (Super Admin + Admin): admins read reset codes when
+      # Gmail cannot deliver them. Unset = on. Dashboard-owned so switching it
+      # off is an incident action a Blueprint sync cannot undo.
+      - key: PASSWORD_HELPDESK_ENABLED
+        sync: false
       # Email Configuration - Add in Render Dashboard (sensitive)
       - key: EMAIL_USER
         sync: false

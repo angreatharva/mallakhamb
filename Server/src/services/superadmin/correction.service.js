@@ -138,7 +138,7 @@ class CorrectionService {
    * Everything on record, newest first. Corrections and the older audited
    * actions (player teams, walk-in, panels, account requests) alike.
    */
-  async list({ entity, competitionId, entityId, q, correctionsOnly, page = 1, limit = 50 } = {}) {
+  async list({ entity, competitionId, entityId, q, correctionsOnly, action, since, page = 1, limit = 50 } = {}) {
     const query = {};
     if (entity) query.resource = entity;
     if (entityId) query.resourceId = String(entityId);
@@ -146,6 +146,10 @@ class CorrectionService {
     if (correctionsOnly === true || correctionsOnly === 'true') query['details.correction'] = true;
     // Sign-ins and sign-outs are audited too; they are noise in a change history.
     query.action = { $nin: ['LOGIN', 'LOGOUT', 'OTP_GENERATED', 'OTP_VERIFIED'] };
+    // One action code, e.g. RESET_CODE_SHOWN for "codes shown today".
+    if (action && /^[A-Z_]{3,60}$/.test(String(action))) query.action = String(action);
+    const from = since ? new Date(since) : null;
+    if (from && !Number.isNaN(from.getTime())) query.createdAt = { $gte: from };
     if (q) {
       const rx = new RegExp(String(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 60), 'i');
       query.$or = [{ 'details.label': rx }, { 'details.reason': rx }, { action: rx }, { resourceId: rx }];

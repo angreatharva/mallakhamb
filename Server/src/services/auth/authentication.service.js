@@ -364,6 +364,8 @@ class AuthenticationService {
       // so this does not reveal which Player IDs have an address.
       if (!user.email || emailTypeOf(user) === 'none') {
         this.logger.info('Password reset requested for a player with no email', { userId: user._id });
+        // Visible on the Password Help Desk, which can issue a code on the spot.
+        await this.otpService.recordRequestWithoutEmail?.(user, foundType);
         return;
       }
 
@@ -510,6 +512,8 @@ class AuthenticationService {
       }
 
       await this._endSessionsAfterPasswordChange(user._id, foundType);
+      // The code is spent: the Help Desk's readable copy goes with it.
+      await this.otpService.markCodeUsed?.(user._id, foundType);
       this.otpService.notifyPasswordChanged?.(user, foundType);
 
       this.logger.info('Password reset successful', {

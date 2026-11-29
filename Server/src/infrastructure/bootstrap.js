@@ -24,6 +24,7 @@ const CacheWarmer = require('../services/cache/cache-warmer');
 const EmailService = require('../services/email/email.service');
 const TokenService = require('../services/auth/token.service');
 const OTPService = require('../services/auth/otp.service');
+const PasswordResetLog = require('../services/auth/password-reset-log.service');
 const AuthenticationService = require('../services/auth/authentication.service');
 const AccountService = require('../services/auth/account.service');
 const AccountRequestService = require('../services/auth/account-request.service');
@@ -182,16 +183,25 @@ function bootstrap() {
     c.resolve('logger'),
     c.resolve('refreshTokenRepository'),
   ), 'singleton');
-  container.register('otpService', (c) => new OTPService(
-    c.resolve('config'),
-    c.resolve('logger'),
-    c.resolve('playerRepository'),
-    c.resolve('coachRepository'),
-    c.resolve('adminRepository'),
-    c.resolve('emailService'),
-    c.resolve('judgeRepository'),
-    c.resolve('judgeAccountRepository')
-  ), 'singleton');
+  // The Password Help Desk's reset-request log (docs/participation-certificates-plan.md, Part B).
+  container.register('passwordResetLog', (c) => new PasswordResetLog({
+    config: c.resolve('config'),
+    logger: c.resolve('logger'),
+  }), 'singleton');
+  container.register('otpService', (c) => {
+    const service = new OTPService(
+      c.resolve('config'),
+      c.resolve('logger'),
+      c.resolve('playerRepository'),
+      c.resolve('coachRepository'),
+      c.resolve('adminRepository'),
+      c.resolve('emailService'),
+      c.resolve('judgeRepository'),
+      c.resolve('judgeAccountRepository')
+    );
+    service.resetLog = c.resolve('passwordResetLog');
+    return service;
+  }, 'singleton');
   container.register('authenticationService', (c) => new AuthenticationService(
     c.resolve('playerRepository'),
     c.resolve('coachRepository'),
@@ -406,6 +416,20 @@ function bootstrap() {
       c.resolve('correctionService').registerUndo(type, (actor, id, values, reason) => service.undoFields(actor, type, id, values, reason));
     }
     return service;
+  }, 'singleton');
+  // Password Help Desk: Super Admin + Admin read reset codes, issue new ones,
+  // set temporary passwords and fix emails (participation-certificates-plan.md, Part B).
+  container.register('passwordHelpdeskService', (c) => {
+    const PasswordHelpdeskService = require('../services/auth/password-helpdesk.service');
+    return new PasswordHelpdeskService({
+      config: c.resolve('config'),
+      logger: c.resolve('logger'),
+      otpService: c.resolve('otpService'),
+      resetLog: c.resolve('passwordResetLog'),
+      correctionService: c.resolve('correctionService'),
+      accountsAdminService: c.resolve('accountsAdminService'),
+      emailService: c.resolve('emailService'),
+    });
   }, 'singleton');
   // Phase 4: teams, coaches, co-coaches and transfers.
   container.register('teamAdminService', (c) => {

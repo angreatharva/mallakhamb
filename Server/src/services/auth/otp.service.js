@@ -51,6 +51,9 @@ class OTPService {
     this.coachRepository = coachRepository;
     this.adminRepository = adminRepository;
     this.emailService = emailService;
+    // The Password Help Desk's reset-request log (PasswordResetLog). Set by
+    // bootstrap; absent in unit harnesses, where every log call is a no-op.
+    this.resetLog = null;
 
     // Shared repository resolver (MED-13) — now includes judge type. An OTP is
     // written to and read from the judge's ACCOUNT; a panel seat has no
@@ -87,20 +90,27 @@ class OTPService {
    * Delivery failures are logged and counted by EmailService
    * (mallakhamb_emails_sent_total{outcome="failed"}).
    *
+   * The Password Help Desk log gets a row for the code (encrypted), and the
+   * row's delivery status once the attempt settles.
+   *
    * @param {Object} user - User object
    * @param {string} userType - User type (player, coach, admin, judge)
-   * @returns {Promise<{delivery: Promise<void>}>} resolves once the OTP is
-   *   stored; `delivery` settles when the email attempt finishes (never rejects)
+   * @param {Object} [options]
+   * @param {boolean} [options.send=true] - false: made at the Help Desk, not emailed
+   * @param {{id: string, name?: string}} [options.issuedBy] - the admin who made it
+   * @returns {Promise<{delivery: Promise<void>, code?: string, expiresAt: Date, requestId: string|null}>}
+   *   resolves once the OTP is stored; `delivery` settles when the email
+   *   attempt finishes (never rejects). `code` only when `send` is false.
    */
-  async generateAndSendOTP(user, userType) {
+  async generateAndSendOTP(user, userType, { send = true, issuedBy = null } = {}) {
     const otp = this.generateOTPCode();
     const otpExpiryMinutes = this.config.get('security.otpExpiry');
     const expiresAt = new Date(Date.now() + otpExpiryMinutes * 60 * 1000);
 
     try {
       const repository = this.getRepositoryByType(userType);
-      // Only the code's hash is stored (security audit 2026-10-31, H3): the
-      // plain code goes out in the email and nowhere else.
+      // Only the code's hash is stored on the account (security audit
+      // 2026-10-31, H3). The Help Desk log keeps an encrypted copy of its own.
       await repository.updateById(user._id, {
         resetPasswordToken: hashResetCode(otp),
         resetPasswordExpires: expiresAt,
@@ -115,18 +125,57 @@ class OTPService {
       throw error;
     }
 
-    this.logger.info('OTP generated', { userId: user._id, userType });
+    this.logger.info('OTP generated', { userId: user._id, userType, source: send ? 'self' : 'helpdesk' });
 
-    const delivery = this._sendInBackground('OTP', user, userType, (to) =>
+    const requestId = (await this.resetLog?.open?.({
+      kind: 'password_reset', accountType: userType, account: user, code: otp, expiresAt,
+      delivery: send ? 'pending' : 'desk', source: send ? 'self' : 'helpdesk', issuedBy,
+    })) ?? null;
+
+    if (!send) {
+      return { delivery: Promise.resolve(), code: otp, expiresAt, requestId };
+    }
+
+    const delivery = this._attemptSend('OTP', user, userType, (to) =>
       this.emailService.sendOTP(to, {
         otp,
         userName: user.name || user.firstName || user.username || 'User',
         expiryMinutes: otpExpiryMinutes
       }),
       { otp }
-    );
+    ).then((status) => this.resetLog?.setDelivery?.(requestId, status)).then(() => undefined);
 
-    return { delivery };
+    return { delivery, expiresAt, requestId };
+  }
+
+  /**
+   * Log a forgot-password request from an account with no address (a player
+   * registered without one). No code is made: their coach resets it, or the
+   * Help Desk issues one. The row only makes the request visible.
+   * @param {Object} user
+   * @param {string} userType
+   * @returns {Promise<void>}
+   */
+  async recordRequestWithoutEmail(user, userType) {
+    const minutes = this.config.get('security.otpExpiry');
+    await this.resetLog?.open?.({
+      kind: 'password_reset', accountType: userType, account: user, code: null,
+      expiresAt: new Date(Date.now() + minutes * 60 * 1000), delivery: 'no_email',
+      // No code was made, so a code the desk already gave them still works.
+      supersede: false,
+    });
+  }
+
+  /**
+   * A code was used: wipe its readable copy from the Help Desk log.
+   * @param {*} userId
+   * @param {string} userType
+   * @param {'password_reset'|'email_change'} [kind]
+   * @param {'used'|'cancelled'} [reason]
+   * @returns {Promise<void>}
+   */
+  async markCodeUsed(userId, userType, kind = 'password_reset', reason = 'used') {
+    await this.resetLog?.close?.({ kind, accountType: userType, accountId: userId }, reason);
   }
 
   /**
@@ -148,11 +197,19 @@ class OTPService {
    * Mail the code that proves a new address works, TO that address. Background,
    * never throws.
    * @param {string} to - the new address
-   * @param {{userName: string, code: string, expiryMinutes: number}} data
+   * @param {{userName: string, code: string, expiryMinutes: number,
+   *   account?: {type: string, doc: Object}}} data - `account` logs the code
+   *   for the Password Help Desk
    * @returns {Promise<void>}
    */
-  sendEmailChangeCode(to, { userName, code, expiryMinutes }) {
-    return this._sendInBackground('email-change code', { email: to }, 'account', (address) =>
+  async sendEmailChangeCode(to, { userName, code, expiryMinutes, account = null }) {
+    const requestId = account?.doc
+      ? ((await this.resetLog?.open?.({
+        kind: 'email_change', accountType: account.type, account: account.doc, code, sentTo: to,
+        expiresAt: new Date(Date.now() + expiryMinutes * 60 * 1000),
+      })) ?? null)
+      : null;
+    const status = await this._attemptSend('email-change code', { email: to }, 'account', (address) =>
       this.emailService.sendNotification(address, {
         userName,
         title: 'Confirm your new email address',
@@ -165,6 +222,7 @@ class OTPService {
       }),
       { code }
     );
+    await this.resetLog?.setDelivery?.(requestId, status);
   }
 
   /**
@@ -366,6 +424,16 @@ class OTPService {
    * @private
    */
   _sendInBackground(what, user, userType, send, devExtras = {}) {
+    return this._attemptSend(what, user, userType, send, devExtras).then(() => undefined);
+  }
+
+  /**
+   * As _sendInBackground, resolving to how the attempt ended:
+   * 'sent' | 'failed' | 'held_quota' (the daily email limit) | 'no_email'.
+   * @private
+   * @returns {Promise<string>}
+   */
+  _attemptSend(what, user, userType, send, devExtras = {}) {
     const to = user.email || user.username;
 
     if (!this.emailService) {
@@ -375,20 +443,25 @@ class OTPService {
           userId: user._id, userType, email: to, ...devExtras
         });
       }
-      return Promise.resolve();
+      return Promise.resolve('failed');
     }
+
+    if (!to) return Promise.resolve('no_email');
 
     return Promise.resolve()
       .then(() => send(to))
       .then(() => {
         this.logger.info(`${what} email sent`, { userId: user._id, userType, email: to });
+        return 'sent';
       })
       .catch((error) => {
-        this.logger.error(`Failed to send ${what} email`, {
+        const held = error?.code === 'EMAIL_QUOTA_EXHAUSTED';
+        this.logger.error(held ? `${what} email held: the daily email limit is reached` : `Failed to send ${what} email`, {
           userId: user._id,
           userType,
           error: error.message
         });
+        return held ? 'held_quota' : 'failed';
       });
   }
 
@@ -464,6 +537,7 @@ class OTPService {
           { $set: { resetPasswordToken: null, resetPasswordExpires: null, resetPasswordAttempts: 0 } }
         );
         this.logger.warn('OTP discarded after too many wrong guesses', { userId: user._id, userType });
+        await this.resetLog?.close?.({ kind: 'password_reset', accountType: userType, accountId: user._id }, 'too_many_guesses');
       }
     } catch (error) {
       // Counting is a safeguard; failing to count must not turn a wrong code

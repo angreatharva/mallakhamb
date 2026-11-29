@@ -16,6 +16,55 @@ const { generateOTPEmail } = require('./templates/otp.template');
 const { generatePasswordResetEmail } = require('./templates/password-reset.template');
 const { generateNotificationEmail } = require('./templates/notification.template');
 
+/**
+ * What one personal Gmail account may send in a rolling 24 hours (Google's
+ * figure; Server/docs/gmail-api-email.md). Shown on the Password Help Desk
+ * beside the count of emails this process sent.
+ */
+const DAILY_SEND_LIMIT = 500;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const QUOTA_ERROR_CODE = 'EMAIL_QUOTA_EXHAUSTED';
+
+/**
+ * The error every send gets while the daily limit is reached. `code` is how
+ * OTPService tells "held until the quota is back" from a real failure.
+ * @param {Date} until
+ * @returns {Error}
+ */
+function quotaError(until) {
+  const error = new Error(`Daily email limit reached; sending resumes around ${until.toISOString()}`);
+  error.code = QUOTA_ERROR_CODE;
+  error.retryAt = until;
+  return error;
+}
+
+/**
+ * Did the provider refuse because the account's sending limit is used up?
+ * Gmail answers 429 (and, for some limits, 403 "…Limit Exceeded").
+ * @param {Error} error
+ * @returns {boolean}
+ */
+function isQuotaRefusal(error) {
+  if (!error) return false;
+  if (error.code === QUOTA_ERROR_CODE) return true;
+  const status = Number(error.status || error.statusCode || 0);
+  if (status === 429) return true;
+  return status === 403 && /limit exceeded|rate limit/i.test(String(error.message || ''));
+}
+
+/**
+ * When the limit lifts: Gmail's message often says "Retry after <ISO time>";
+ * otherwise a full 24 hours, which is what Google documents.
+ * @param {Error} error
+ * @param {number} now
+ * @returns {Date}
+ */
+function retryTimeOf(error, now) {
+  const match = /retry after\s+([0-9T:.\-]+Z)/i.exec(String(error?.message || ''));
+  const at = match ? Date.parse(match[1]) : NaN;
+  return new Date(Number.isFinite(at) && at > now ? at : now + DAY_MS);
+}
+
 class EmailService {
   /**
    * Create an email service
@@ -38,6 +87,13 @@ class EmailService {
     // every poll.
     this.healthCacheMs = 5 * 60 * 1000;
     this.healthCache = null;
+    /*
+     * Rolling 24 h send counter and the "limit reached" flag (plan Part B and
+     * §5.5). Per process, in memory: after a restart the count starts at zero
+     * and the first refused send sets the flag again.
+     */
+    this.sentAt = [];
+    this.quotaExhaustedUntil = null;
     this.initialize();
   }
 
@@ -127,15 +183,33 @@ class EmailService {
    * @returns {Promise<Object>} Send result
    */
   async sendWithRetry(options, attempt = 1) {
+    // While the daily limit is reached every send would be refused anyway:
+    // hold it without calling the provider (and without retries).
+    const heldUntil = this.quotaHeldUntil();
+    if (heldUntil) {
+      this.metrics.business.emailSent(this.config.get('email.provider'), 'failed');
+      throw quotaError(heldUntil);
+    }
+
     try {
       const result = await this.provider.sendEmail(options);
 
       // Track delivery
       this.trackDelivery(options.to, result);
       this.metrics.business.emailSent(this.config.get('email.provider'), 'sent');
+      this.recordSent();
 
       return result;
     } catch (error) {
+      if (isQuotaRefusal(error)) {
+        const until = retryTimeOf(error, Date.now());
+        this.quotaExhaustedUntil = until;
+        this.logger.error('Email provider refused: daily sending limit reached', {
+          to: options.to, until: until.toISOString(), error: error.message,
+        });
+        this.metrics.business.emailSent(this.config.get('email.provider'), 'failed');
+        throw quotaError(until);
+      }
       if (attempt < this.maxRetries) {
         const delay = this.retryDelay * Math.pow(2, attempt - 1); // Exponential backoff
         
@@ -167,6 +241,43 @@ class EmailService {
 
       throw error;
     }
+  }
+
+  /** Count one accepted email in the rolling 24 h window. */
+  recordSent(now = Date.now()) {
+    this.sentAt.push(now);
+    this._pruneSent(now);
+  }
+
+  _pruneSent(now) {
+    const from = now - DAY_MS;
+    let i = 0;
+    while (i < this.sentAt.length && this.sentAt[i] <= from) i += 1;
+    if (i) this.sentAt.splice(0, i);
+  }
+
+  /** @returns {Date|null} when sending resumes, while the limit is reached */
+  quotaHeldUntil(now = Date.now()) {
+    if (this.quotaExhaustedUntil && this.quotaExhaustedUntil.getTime() > now) return this.quotaExhaustedUntil;
+    this.quotaExhaustedUntil = null;
+    return null;
+  }
+
+  /**
+   * For the Password Help Desk banner.
+   * @returns {{provider: string, sentLast24h: number, dailyLimit: number,
+   *   exhausted: boolean, quotaExhaustedUntil: string|null}}
+   */
+  getQuotaStatus(now = Date.now()) {
+    this._pruneSent(now);
+    const until = this.quotaHeldUntil(now);
+    return {
+      provider: this.config.get('email.provider'),
+      sentLast24h: this.sentAt.length,
+      dailyLimit: DAILY_SEND_LIMIT,
+      exhausted: !!until,
+      quotaExhaustedUntil: until ? until.toISOString() : null,
+    };
   }
 
   /**
@@ -418,3 +529,6 @@ class EmailService {
 }
 
 module.exports = EmailService;
+module.exports.DAILY_SEND_LIMIT = DAILY_SEND_LIMIT;
+module.exports.QUOTA_ERROR_CODE = QUOTA_ERROR_CODE;
+module.exports.isQuotaRefusal = isQuotaRefusal;

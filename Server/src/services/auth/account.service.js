@@ -250,7 +250,9 @@ class AccountService {
       expiresAt: new Date(now + REQUEST_LIFETIME_MS),
     });
 
-    this.otpService?.sendEmailChangeCode?.(address, { userName: displayName(user), code, expiryMinutes });
+    this.otpService?.sendEmailChangeCode?.(address, {
+      userName: displayName(user), code, expiryMinutes, account: { type: userType, doc: user },
+    });
     this.logger.info('Email change started', { userId, userType });
 
     return { newEmail: request.newEmail, newEmailType: request.newEmailType, status: request.status, expiresAt: request.expiresAt };
@@ -280,6 +282,9 @@ class AccountService {
         : 'That code is not right. Check the email and try again.');
     }
 
+    // The code matched, so it is spent: wipe the Help Desk's readable copy.
+    await this.otpService?.markCodeUsed?.(userId, userType, 'email_change');
+
     const user = await this._load(userId, userType);
     // Checked again: the address may have been taken since the code was sent.
     await this._assertAddressFree(userId, userType, request.newEmail, request.newEmailType);
@@ -300,6 +305,7 @@ class AccountService {
    */
   async cancelEmailChange(userId, userType) {
     await this.accountRequestRepository.closeOpen(userId, userType, EMAIL_CHANGE, 'rejected');
+    await this.otpService?.markCodeUsed?.(userId, userType, 'email_change', 'cancelled');
   }
 
   /**

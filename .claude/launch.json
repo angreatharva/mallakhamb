@@ -254,6 +254,28 @@
       "cwd": "Server",
       "port": 5000,
       "//": "Throwaway LOCAL copy of mallakhamb_local_e2e for the Scorer view-only / time-lock / tolerance and Senior Judge mismatch-detail browser check."
+    },
+    {
+      "name": "api-helpdesk-check",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "Object.assign(process.env,{PORT:'5010',MONGODB_URI:'mongodb://127.0.0.1:27017/mallakhamb_helpdesk_check',BACKUP_URI:'mongodb://127.0.0.1:27017/mallakhamb_helpdesk_check',NODE_ENV:'development',MIGRATE_ON_START:'false',RATE_LIMIT_ENABLED:'false',EMAIL_PROVIDER:'none',CORS_ORIGINS:'http://localhost:5179',CLIENT_URL:'http://localhost:5179',JWT_SECRET:require('crypto').randomBytes(32).toString('hex'),KEEP_ALIVE:'false',OCR_URL:'',RAZORPAY_KEY_ID:'',RAZORPAY_KEY_SECRET:''});require('child_process').spawn('npm',['start'],{stdio:'inherit',shell:true}).on('exit',c=>process.exit(c))"
+      ],
+      "cwd": "Server",
+      "port": 5010,
+      "//": "Password Help Desk browser check: throw-away LOCAL mallakhamb_helpdesk_check (seeded outside the repo), no mail, fresh JWT secret per start. Sign-ins in Server/helpdesk-check.local (git-ignored). To see the Gmail-limit banner, simulate a 429 by preloading a script (NODE_OPTIONS=--require) that makes the none adapter throw an error with status 429."
+    },
+    {
+      "name": "web-helpdesk-check",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "process.env.VITE_API_URL='http://localhost:5010/api';require('child_process').spawn('npx',['vite','--port','5179','--strictPort'],{stdio:'inherit',shell:true}).on('exit',c=>process.exit(c))"
+      ],
+      "cwd": "Web",
+      "port": 5179,
+      "//": "The SPA against api-helpdesk-check (:5010)."
     }
   ]
 }

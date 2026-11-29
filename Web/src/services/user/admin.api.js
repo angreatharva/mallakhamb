@@ -73,6 +73,18 @@ export const createAdminAPI = (basePath = '/admin') => ({
     /** Super Admin only (/superadmin), before the final's first score. */
     reopen: (finalId, competitionId) => api.post(`${basePath}/finals/${finalId}/reopen`, { competitionId }),
   },
+  /**
+   * Password Help Desk (docs/participation-certificates-plan.md, Part B).
+   * Under /admin the server limits it to the accounts of this admin's meets;
+   * under /superadmin to everyone but the owner's own account.
+   */
+  helpdesk: {
+    requests: () => api.get(`${basePath}/helpdesk/requests`),
+    search: (q, type) => api.get(`${basePath}/helpdesk/accounts`, { params: { q, ...(type ? { type } : {}) } }),
+    issueCode: (type, id) => api.post(`${basePath}/helpdesk/accounts/${type}/${id}/code`),
+    temporaryPassword: (type, id, reason) => api.post(`${basePath}/helpdesk/accounts/${type}/${id}/temporary-password`, { reason }),
+    changeEmail: (type, id, data) => api.post(`${basePath}/helpdesk/accounts/${type}/${id}/email`, data),
+  },
 });
 
 export const adminAPI = createAdminAPI('/admin');

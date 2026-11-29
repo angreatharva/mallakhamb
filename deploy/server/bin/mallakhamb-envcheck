@@ -15,4 +15,5 @@ echo "MIGRATE_ON_START    = ${MIGRATE_ON_START:-unset}     KEEP_ALIVE = $KEEP_AL
 echo "EMAIL_PROVIDER      = $EMAIL_PROVIDER   refresh token shape ok = $(case "${GMAIL_REFRESH_TOKEN:-}" in 1//*) echo yes;; *) echo NO;; esac)"
 echo "METRICS_TOKEN set   = $([ -n "$METRICS_TOKEN" ] && echo yes || echo NO)"
 echo "OCR_URL             = ${OCR_URL:-unset (walk-in desk: typing only)}   token set = $([ -n "${OCR_TOKEN:-}" ] && echo yes || echo no)"
+echo "Password Help Desk  = ${PASSWORD_HELPDESK_ENABLED:-unset(=true)}"
 echo "API docs / debug    = ${ENABLE_API_DOCS:-unset} / ${ENABLE_DEBUG_ROUTES:-unset}"

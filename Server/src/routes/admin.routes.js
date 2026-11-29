@@ -796,6 +796,13 @@ function createAdminRoutes(container) {
     adminController.getTransactionDetails
   );
 
+  // ==================== Password Help Desk ====================
+  // Reset codes, new codes, temporary passwords and email fixes for the
+  // players, coaches and judges of the meets this admin runs (never an admin).
+  // No competition context: the scope is every meet in Admin.competitions,
+  // checked by PasswordHelpdeskService on each call.
+  require('./password-helpdesk.routes')(router, container, [authMiddleware, authorize]);
+
   return router;
 }
 

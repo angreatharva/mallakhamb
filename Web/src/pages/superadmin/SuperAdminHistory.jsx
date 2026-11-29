@@ -7,6 +7,18 @@ import {
 } from '@/components/ui';
 
 const ID = 'sa-history';
+const CODES_SHOWN_TODAY = 'codes-shown-today';
+
+/** The History query for the "Show" choice. */
+export function showFilter(entity, now = new Date()) {
+  if (!entity) return {};
+  if (entity === CODES_SHOWN_TODAY) {
+    const midnight = new Date(now);
+    midnight.setHours(0, 0, 0, 0);
+    return { action: 'RESET_CODE_SHOWN', since: midnight.toISOString() };
+  }
+  return { entity };
+}
 
 export const errorOf = (error, fallback) => error?.response?.data?.error?.message || error?.response?.data?.message || fallback;
 
@@ -21,6 +33,8 @@ const ENTITIES = [
   ['entry', 'Competition entries'],
   ['score', 'Scores'],
   ['payment', 'Payments'],
+  // Password Help Desk: every reset code an admin was shown, since midnight.
+  [CODES_SHOWN_TODAY, 'Codes shown today'],
 ];
 
 /** Plain words for the action codes on record. Unknown codes show as they are. */
@@ -35,6 +49,8 @@ const ACTION = {
   COACH_UPDATED: 'Coach edited',
   JUDGE_UPDATED: 'Judge edited',
   PASSWORD_RESET_BY_OWNER: 'Password reset',
+  RESET_CODE_SHOWN: 'Reset code shown',
+  RESET_CODE_ISSUED: 'New reset code made',
   SIGNED_OUT_EVERYWHERE: 'Signed out everywhere',
   ACCOUNT_DEACTIVATED: 'Deactivated',
   ACCOUNT_REACTIVATED: 'Reactivated',
@@ -128,7 +144,7 @@ const SuperAdminHistory = () => {
 
   const load = useCallback(() => {
     setData(null);
-    superAdminAPI.fix.history({ page, ...(entity ? { entity } : {}), ...(query ? { q: query } : {}) })
+    superAdminAPI.fix.history({ page, ...showFilter(entity), ...(query ? { q: query } : {}) })
       .then((res) => setData(res.data?.data))
       .catch((error) => { setData({ rows: [], total: 0, pages: 1 }); toast.error(errorOf(error, 'Could not load History')); });
   }, [entity, query, page]);

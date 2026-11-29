@@ -155,7 +155,10 @@ class GmailApiAdapter extends IEmailProvider {
         if (response.status === 401) {
           this.accessToken = null;
         }
-        throw new Error(`Gmail API send failed: ${response.status} ${body.error?.message || ''}`.trim());
+        const error = new Error(`Gmail API send failed: ${response.status} ${body.error?.message || ''}`.trim());
+        // EmailService reads the status: 429 means the daily limit is used up.
+        error.status = response.status;
+        throw error;
       }
 
       this.logger.info('Email sent via Gmail API', {

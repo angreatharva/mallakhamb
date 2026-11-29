@@ -5,6 +5,7 @@ covers:
   - src/pages/superadmin/SuperAdminHistory.jsx
   - src/pages/superadmin/fix/**
   - src/components/coach/CoCoachesPanel.jsx
+  - src/pages/shared/PasswordHelpDesk.jsx
 read_when: "changing the Super Admin Fix or History tabs, any owner correction screen, or the coach's co-coach panel"
 depends_on: [08-API-INTEGRATION, 06-SCREENS/unified-dashboard, 06-SCREENS/superadmin-management]
 verified_against_commit: f5465b4
@@ -52,3 +53,15 @@ search box sits above every team or competition list.
   co-coaches. Only the main coach can remove one.
 - `.claude/launch.json` has `api-sa-check`, an API on a throw-away clone of
   the local database used for the browser check.
+
+## Password Help Desk tab (2026-11-29)
+
+`src/pages/shared/PasswordHelpDesk.jsx`, tab `helpdesk` on BOTH the Super Admin
+and Admin dashboards (`UnifiedDashboard`), given `superAdminAPI` or `adminAPI`
+(`createAdminAPI(...).helpdesk`). The server decides who is listed. Gmail
+banner, request list refreshed every 15 s (paused while the tab is hidden), the
+still-valid code shown inline with no reason asked, New code (ConfirmDialog),
+Temporary password and Change email (`ReasonDialog` from SuperAdminHistory).
+History's "Show" has `Codes shown today` (`showFilter` → action
+`RESET_CODE_SHOWN` since local midnight). A 404 from the list = switched off.
+

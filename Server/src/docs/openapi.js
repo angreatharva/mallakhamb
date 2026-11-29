@@ -2711,6 +2711,26 @@ function buildPaths() {
   saOp('/accounts/{type}/{accountId}/sign-out', 'post', { operationId: 'saSignOutEverywhere', summary: 'End every session of the account', parameters: accountParams, requestBody: withReason(), responses: { 200: ok('Signed out'), ...why } });
   saOp('/accounts/{type}/{accountId}/active', 'post', { operationId: 'saSetActive', summary: 'Activate or deactivate an account (coaches cannot be deactivated)', parameters: accountParams, requestBody: withReason({ isActive: S.bool }, ['isActive']), responses: { 200: ok('Saved'), ...why } });
 
+  // ── Password Help Desk (participation-certificates-plan.md, Part B) ──
+  // Same handlers under /api/superadmin and /api/admin; the service scopes an
+  // Admin to the players, coaches and judges of the meets they run.
+  const helpdeskOps = (prefix, tag, roles, idPrefix) => {
+    const hd = (path, method, config) => add(`${prefix}/helpdesk${path}`, method, op({ tag, roles, ...config, operationId: `${idPrefix}${config.operationId}` }));
+    const hdParams = [{ name: 'type', in: 'path', required: true, schema: { type: 'string', enum: ['player', 'coach', 'judge', 'admin'] } }, pathParam('accountId', 'Account')];
+    const scope = { 403: errorResponse('Account not in a competition you run (or the Super Admin account)'), 404: errorResponse('Unknown account, or the Help Desk is switched off'), 429: errorResponse('Too many Help Desk changes this hour') };
+    hd('/requests', 'get', {
+      operationId: 'HelpdeskRequests',
+      summary: 'Reset requests of the last 24 h in scope, with each still-valid code shown (each first showing is recorded in History), plus the Gmail quota',
+      responses: { 200: ok('{ gmail, revealLimit, requests[] }'), 404: errorResponse('Help Desk switched off') },
+    });
+    hd('/accounts', 'get', { operationId: 'HelpdeskSearch', summary: 'Find accounts in scope by name, email or Player ID', parameters: [queryParam('q', S.str, 'Name, email or Player ID', true), queryParam('type', { type: 'string', enum: ['player', 'coach', 'judge', 'admin'] }, 'Role')], responses: { 200: ok('Accounts'), ...VALIDATION_ERROR } });
+    hd('/accounts/{type}/{accountId}/code', 'post', { operationId: 'HelpdeskIssueCode', summary: 'Make a new reset code and return it (not emailed); used on the normal Forgot-password screen', parameters: hdParams, responses: { 200: ok('{ code, expiresAt, login }'), ...VALIDATION_ERROR, ...scope } });
+    hd('/accounts/{type}/{accountId}/temporary-password', 'post', { operationId: 'HelpdeskTemporaryPassword', summary: 'Set a temporary password (returned once); signs the account out everywhere', parameters: hdParams, requestBody: withReason(), responses: { 200: ok('{ temporaryPassword, login }'), ...VALIDATION_ERROR, ...scope } });
+    hd('/accounts/{type}/{accountId}/email', 'post', { operationId: 'HelpdeskChangeEmail', summary: 'Change a coach, player or judge email; signs the account out everywhere', parameters: hdParams, requestBody: withReason({ email: S.email, emailType: { type: 'string', enum: ['self', 'guardian'] } }, ['email']), responses: { 200: ok('Account'), ...VALIDATION_ERROR, ...scope, 409: errorResponse('Email already used') } });
+  };
+  helpdeskOps('/api/superadmin', 'Super admin', 'superadmin', 'sa');
+  helpdeskOps('/api/admin', 'Admin', 'admin, superadmin', 'admin');
+
   const teamParam = [pathParam('teamId', 'Team')];
   saOp('/fix/teams', 'get', { operationId: 'saSearchTeams', summary: 'Find teams by name or coach', parameters: [queryParam('q', S.str, 'Team or coach name / email'), queryParam('includeDeleted', S.bool, 'Include deleted teams (default true)')], responses: { 200: ok('Teams') } });
   saOp('/fix/teams/{teamId}', 'get', { operationId: 'saTeamDetail', summary: 'A team with its coaches, players and entries', parameters: teamParam, responses: { 200: ok('Team'), ...why } });

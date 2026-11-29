@@ -24,6 +24,7 @@ const SuperAdminPlayerTeams = lazy(() => import('../superadmin/SuperAdminPlayerT
 const SuperAdminFix = lazy(() => import('../superadmin/SuperAdminFix'));
 const SuperAdminHistory = lazy(() => import('../superadmin/SuperAdminHistory'));
 const AdminFinals = lazy(() => import('../admin/AdminFinals'));
+const PasswordHelpDesk = lazy(() => import('../shared/PasswordHelpDesk'));
 import { useAgeGroupValues, ageGroupLabel } from '../../hooks/useAgeGroups';
 import { logger } from '@/infrastructure/logger';
 import ConfirmDialog from '@/components/auth/ConfirmDialog';
@@ -246,6 +247,8 @@ const UnifiedDashboard = ({ routePrefix: routePrefixProp }) => {
     // (docs/archive/superadmin-control-plan.md).
     { id: 'fix', label: 'Fix' },
     { id: 'history', label: 'History' },
+    // Read reset codes when Gmail cannot deliver them (participation-certificates-plan.md, Part B).
+    { id: 'helpdesk', label: 'Help Desk' },
   ] : [
     { id: 'dashboard', label: 'Dashboard' },
     { id: 'teams', label: 'Teams' },
@@ -256,6 +259,7 @@ const UnifiedDashboard = ({ routePrefix: routePrefixProp }) => {
     { id: 'fairness', label: 'Fairness' },
     { id: 'transactions', label: 'Transactions' },
     { id: 'desk', label: 'Walk-in' },
+    { id: 'helpdesk', label: 'Help Desk' },
   ];
   // The tabs are links (TabNav): the base tab is the dashboard route itself.
   const baseTab = isSuperAdmin ? 'overview' : 'dashboard';
@@ -594,6 +598,8 @@ const UnifiedDashboard = ({ routePrefix: routePrefixProp }) => {
           return <SuperAdminFix />;
         case 'history':
           return <SuperAdminHistory />;
+        case 'helpdesk':
+          return <PasswordHelpDesk api={superAdminAPI} />;
         case 'finals':
           return (
             <AdminFinals isSuperAdmin competitionId={selectedCompetition || null}
@@ -635,6 +641,8 @@ const UnifiedDashboard = ({ routePrefix: routePrefixProp }) => {
           return <AdminJudgeFairness competitionId={currentCompetition?._id ? String(currentCompetition._id) : null} />;
         case 'finals':
           return <AdminFinals competitionId={currentCompetition?._id ? String(currentCompetition._id) : null} />;
+        case 'helpdesk':
+          return <PasswordHelpDesk api={adminAPI} />;
         default:
           return null;
       }

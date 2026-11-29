@@ -171,7 +171,14 @@ class ConfigManager {
          * VITE_COACH_PAPER_FORM. The admin / super admin walk-in desk is a
          * separate surface and is not behind this flag.
          */
-        coachPaperForm: this.getBoolean('COACH_PAPER_FORM_ENABLED', false)
+        coachPaperForm: this.getBoolean('COACH_PAPER_FORM_ENABLED', false),
+        /**
+         * The Password Help Desk (docs/participation-certificates-plan.md,
+         * Part B): admins read reset codes when email cannot deliver them.
+         * On by default. false = its routes answer 404 and no readable copy
+         * of any code is kept. Switched in Vault + restart, no deploy.
+         */
+        passwordHelpdesk: this.getBoolean('PASSWORD_HELPDESK_ENABLED', true)
       },
       redis: {
         url: this.getString('REDIS_URL', ''),
