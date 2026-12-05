@@ -151,7 +151,7 @@ describe('every category store takes a custom key', () => {
   });
 });
 
-describe('the coach enters players by the group\'s own range', () => {
+describe('the coach enters players by the group\'s upper age', () => {
   async function setup() {
     const coachRepository = new CoachRepository(noopLogger);
     const teamRepository = new TeamRepository(noopLogger);
@@ -184,17 +184,18 @@ describe('the coach enters players by the group\'s own range', () => {
     await coachService.addPlayerToAgeGroup(coach._id, meet._id, entry(young, 'CustomUnder11'));
     await expect(coachService.addPlayerToAgeGroup(coach._id, meet._id, entry(older, 'CustomUnder11')))
       .rejects.toMatchObject({
-        message: expect.stringContaining(`is 12 on 31 Dec ${YEAR}, too old for Under 11. Choose Under 14.`),
-        details: expect.objectContaining({ reason: 'AGE_GROUP_NOT_ALLOWED', eligible: ['Under14'] }),
+        message: expect.stringContaining(`is 12 on 31 Dec ${YEAR}, too old for Under 11.`),
+        details: expect.objectContaining({ reason: 'AGE_GROUP_NOT_ALLOWED', eligible: ['Under14', 'CustomVeterans35'] }),
       });
     const saved = await Competition.findById(meet._id).lean();
     expect(saved.registeredTeams[0].players).toEqual([expect.objectContaining({ ageGroup: 'CustomUnder11' })]);
   });
 
-  test('a veterans group refuses the too young', async () => {
+  test('a younger player may play up into a custom group (owner, 2026-12-05)', async () => {
     const { coachService, coach, meet, player } = await setup();
     const p = await player(30, 'Ravi');
-    await expect(coachService.addPlayerToAgeGroup(coach._id, meet._id, { playerId: String(p._id), ageGroup: 'CustomVeterans35', gender: 'Male', apparatus: ['Pole Mallakhamb'] }))
-      .rejects.toThrow('too young for Veterans 35+');
+    await coachService.addPlayerToAgeGroup(coach._id, meet._id, { playerId: String(p._id), ageGroup: 'CustomVeterans35', gender: 'Male', apparatus: ['Pole Mallakhamb'] });
+    const saved = await Competition.findById(meet._id).lean();
+    expect(saved.registeredTeams[0].players).toEqual([expect.objectContaining({ ageGroup: 'CustomVeterans35' })]);
   });
 });

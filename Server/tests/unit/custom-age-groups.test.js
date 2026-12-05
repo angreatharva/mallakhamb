@@ -72,9 +72,14 @@ describe('ranges, order and names', () => {
 });
 
 describe('who may enter a custom group', () => {
-  test('exactly the ages in its range, beside the COP play-up rule', () => {
-    expect(eligibleAgeGroups(11, 'Male', undefined, CUSTOM)).toEqual(['CustomUnder11', 'Under12', 'Under14', 'Under18', 'Above18']);
-    expect(eligibleAgeGroups(14, 'Female', undefined, CUSTOM)).toEqual(['Under14', 'CustomTeen', 'Under16', 'Above16']);
+  // Owner 2026-12-05: play up into a custom group like a COP one — only the upper age counts.
+  test('every group they are not too old for, beside the COP play-up rule', () => {
+    expect(eligibleAgeGroups(11, 'Male', undefined, CUSTOM)).toEqual(['CustomUnder11', 'Under12', 'Under14', 'CustomTeen', 'Under18', 'Above18', 'CustomVeterans35']);
+    expect(eligibleAgeGroups(14, 'Female', undefined, CUSTOM)).toEqual(['Under14', 'CustomTeen', 'Under16', 'Above16', 'CustomVeterans35']);
+    expect(eligibleAgeGroups(16, 'Male', undefined, CUSTOM)).toEqual(['Under18', 'Above18', 'CustomVeterans35']);
+    // the Mumbai 2026 meet: a 14-year-old boy may play up into its custom Above 16
+    const mumbai = [{ key: 'CustomUnder16', minAge: null, maxAge: 16 }, { key: 'CustomAbove16', minAge: 16, maxAge: null }];
+    expect(eligibleAgeGroups(14, 'Male', ['Under10', 'Under12', 'Under14', 'CustomUnder16', 'CustomAbove16'], mumbai)).toEqual(['Under14', 'CustomUnder16', 'CustomAbove16']);
     expect(eligibleAgeGroups(40, 'Male', undefined, CUSTOM)).toEqual(['Above18', 'CustomVeterans35']);
     // narrowed to what the meet runs
     expect(eligibleAgeGroups(11, 'Male', ['CustomUnder11', 'Under14'], CUSTOM)).toEqual(['CustomUnder11', 'Under14']);
@@ -86,12 +91,11 @@ describe('who may enter a custom group', () => {
     }
   });
 
-  test('the refusal says too young or too old, by the name', () => {
+  test('a younger player may enter; the refusal says too old, by the name', () => {
     const meet = { startDate: new Date('2026-12-12T00:00:00Z'), customAgeGroups: CUSTOM, ageGroups: [{ gender: 'Male', ageGroup: 'CustomVeterans35' }, { gender: 'Male', ageGroup: 'CustomUnder11' }] };
     const player = (dob) => ({ firstName: 'Ravi', lastName: 'Kale', dateOfBirth: new Date(dob) });
     expect(checkAgeGroup({ dateOfBirth: new Date('1990-05-01'), gender: 'Male', ageGroup: 'CustomVeterans35', competition: meet }).ok).toBe(true);
-    expect(() => assertAgeGroup({ player: player('2000-05-01'), gender: 'Male', ageGroup: 'CustomVeterans35', competition: meet }))
-      .toThrow('Ravi Kale is 26 on 31 Dec 2026, too young for Veterans 35+. This competition runs no age group they may enter.');
+    expect(checkAgeGroup({ dateOfBirth: new Date('2000-05-01'), gender: 'Male', ageGroup: 'CustomVeterans35', competition: meet }).ok).toBe(true);
     expect(() => assertAgeGroup({ player: player('2014-05-01'), gender: 'Male', ageGroup: 'CustomUnder11', competition: meet }))
       .toThrow('Ravi Kale is 12 on 31 Dec 2026, too old for Under 11.');
     // a key the meet does not define

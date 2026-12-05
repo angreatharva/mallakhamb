@@ -9,8 +9,8 @@
  *  - "Under N" includes N. A player may enter their own group or any HIGHER
  *    one the meet runs. Coming back down after playing up is allowed for now
  *    (PARKED).
- *  - A meet's custom age group (owner, 2026-11-15) admits exactly the ages in
- *    its own range, on the same 31 December.
+ *  - A meet's custom age group admits anyone not older than its upper age
+ *    (play up, owner 2026-12-05; exact range 2026-11-15), on the same 31 December.
  *
  * The arithmetic lives in config/cop-rules (mirrored on the Web and held in
  * step by ageEligibilitySync.test.js); this module turns it into one check
@@ -22,7 +22,7 @@
 const { ValidationError } = require('../../errors');
 const {
   ageCutoffYear, ageOnCutoff, lowestAgeGroup, eligibleAgeGroups,
-  ageGroupLabel, ageGroupRange, customAgeGroupsOf, isCustomAgeGroup,
+  ageGroupLabel, ageGroupRange, customAgeGroupsOf,
 } = require('../../config/cop-rules');
 
 /**
@@ -59,7 +59,6 @@ function checkAgeGroup({ dateOfBirth, gender, ageGroup, competition = null, cuto
     const range = ageGroupRange(ageGroup, custom);
     const label = groupLabel(ageGroup, competition);
     if (!range) problem = `${label} is not an age group of this competition`;
-    else if (isCustomAgeGroup(ageGroup) && age < range.min) problem = `too young for ${label}`;
     else problem = `too old for ${label}`;
   }
   return { ok, age, cutoffYear: year, lowest, eligible, problem };

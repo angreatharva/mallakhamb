@@ -13,8 +13,8 @@
  *    birth year.
  *  - "Under N" includes N (the COP puts a 12-year-old in Under 12).
  *  - A player may play up into any higher COP group, never down.
- *  - A custom group admits exactly the ages in its own range (a blank end is
- *    open). Its key is 'Custom' + letters/digits; only its definition on the
+ *  - A custom group admits anyone not older than its upper age — play up, as
+ *    COP (owner, 2026-12-05). Its key is 'Custom' + letters/digits; only its definition on the
  *    competition (`customAgeGroups`) knows its name and range.
  *
  * This module imports nothing from the app, so hooks/useAgeGroups can build
@@ -149,7 +149,7 @@ export function lowestAgeGroup(age, gender) {
 
 /**
  * Every group this player may enter, youngest first: their lowest COP bracket
- * and each higher one, plus each custom group whose range admits them;
+ * and each higher one, plus each custom group they are not too old for (play up);
  * narrowed to `offered` when given.
  *
  * @param {number} age
@@ -165,7 +165,7 @@ export function eligibleAgeGroups(age, gender, offered, custom = []) {
   const own = customAgeGroupsOf(custom)
     .filter((def) => {
       const range = ageGroupRange(def.key, custom);
-      return age >= range.min && age <= range.max;
+      return age <= range.max; // play up: any custom group they are not too old for (owner, 2026-12-05)
     })
     .map((def) => def.key);
   const all = own.length ? sortAgeGroups([...cop, ...own], custom) : cop;

@@ -245,7 +245,8 @@ function customAgeGroupKey(label, taken = []) {
  * Every bracket this player may enter, youngest first:
  *  - COP: their lowest bracket and each higher one of their gender (COP
  *    1.8.3.3 lets a player play up, never down);
- *  - custom: each group whose own age range admits them (owner, 2026-11-15).
+ *  - custom: each group whose upper age is at or above theirs — play up, as
+ *    COP does (owner, 2026-12-05; was "exactly its range" since 2026-11-15).
  * Narrowed to what the meet runs for the gender when `offered` is given.
  *
  * @param {number} age
@@ -262,7 +263,7 @@ function eligibleAgeGroups(age, gender, offered, custom = []) {
   const own = customAgeGroupsOf(custom)
     .filter((def) => {
       const range = ageGroupRange(def.key, custom);
-      return age >= range.min && age <= range.max;
+      return age <= range.max; // play up: any custom group they are not too old for (owner, 2026-12-05)
     })
     .map((def) => def.key);
   const all = own.length ? sortAgeGroups([...cop, ...own], custom) : cop;
