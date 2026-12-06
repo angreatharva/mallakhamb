@@ -21,6 +21,8 @@ export const superAdminAPI = {
   updateAdmin: (adminId, data) => api.put(`/superadmin/admins/${adminId}`, data),
   deleteAdmin: (adminId) => api.delete(`/superadmin/admins/${adminId}`),
   getAllCoaches: () => api.get('/superadmin/coaches'),
+  // The meet's paid teams with paid-player counts per gender × age group (Excel).
+  exportEntries: (competitionId) => api.get('/superadmin/entries/export', { params: { competitionId }, responseType: 'blob', timeout: 120000 }),
   // Every open request from a player with no email (no team, or coach unreachable).
   accountRequests: {
     list: () => api.get('/superadmin/account-requests'),

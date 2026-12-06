@@ -1704,6 +1704,13 @@ function buildPaths() {
     responses: { 200: ok('Running order', ref('RunningOrder')), ...VALIDATION_ERROR },
   }));
 
+  add('/api/admin/lots/export', 'get', op({
+    tag: 'Running order', roles: 'admin, superadmin', competitionContext: true, operationId: 'adminExportLots',
+    summary: 'Download every category lots (ZIP)',
+    description: 'One Excel per competition type / gender / age group, each just Team Lot | Team sorted by lot (a final: the athlete lot and team). Categories with no entries are left out; undrawn ones say LOTS NOT DRAWN.',
+    responses: { 200: { description: 'ZIP', content: { 'application/zip': { schema: { type: 'string', format: 'binary' } } } }, ...NOT_FOUND },
+  }));
+
   add('/api/admin/lots/draw', 'post', op({
     tag: 'Running order', roles: 'admin, superadmin', competitionContext: true, operationId: 'adminDrawLots',
     summary: 'Draw lots',
@@ -2385,6 +2392,19 @@ function buildPaths() {
       queryParam('competitionType', S.competitionType, 'Competition type', true),
     ],
     responses: { 200: ok('Running order', ref('RunningOrder')), ...VALIDATION_ERROR },
+  });
+
+  sa('/api/superadmin/lots/export', 'get', {
+    tag: 'Running order', operationId: 'superAdminExportLots', summary: 'Download every category lots (ZIP)',
+    parameters: [queryParam('competitionId', S.id, 'Competition id', true)],
+    responses: { ...{ 200: { description: 'ZIP', content: { 'application/zip': { schema: { type: 'string', format: 'binary' } } } }, ...NOT_FOUND }, ...VALIDATION_ERROR },
+  });
+
+  sa('/api/superadmin/entries/export', 'get', {
+    tag: 'Running order', operationId: 'superAdminExportEntries', summary: 'Download the paid entries (Excel)',
+    description: 'One row per paid team: coach, phone, paid players per gender × age group, totals, amount and date paid.',
+    parameters: [queryParam('competitionId', S.id, 'Competition id', true)],
+    responses: { 200: { description: 'Workbook', content: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': { schema: { type: 'string', format: 'binary' } } } }, ...VALIDATION_ERROR, ...NOT_FOUND },
   });
 
   sa('/api/superadmin/lots/draw', 'post', {

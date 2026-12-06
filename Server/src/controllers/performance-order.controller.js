@@ -20,7 +20,10 @@
 
 const { asyncHandler } = require('../middleware/error.middleware');
 const { fullName } = require('../utils/data/user-projection.util');
+const mongoose = require('mongoose');
 const { competitionIdFromRequest } = require('../utils/data/request-context.util');
+const { ValidationError } = require('../errors');
+const { contentDisposition } = require('../services/certificates/certificate.service');
 
 /**
  * Describe the caller for the audit fields and the broadcast payload.
@@ -83,7 +86,35 @@ function createPerformanceOrderController(container) {
     );
   };
 
+  /** The meet to export: an admin's own (validateCompetitionContext), a superadmin's ?competitionId. */
+  const exportMeet = (req) => {
+    const id = competitionFrom(req);
+    if (!id || !mongoose.isValidObjectId(String(id))) throw new ValidationError('competitionId is required');
+    return String(id);
+  };
+
   return {
+    /**
+     * @route GET /api/admin/lots/export
+     * @route GET /api/superadmin/lots/export
+     * @desc  ZIP of one Excel per category: Team Lot | Team, sorted by lot.
+     */
+    exportLots: asyncHandler(async (req, res) => {
+      await container.resolve('entriesLotsExportService').streamLotsZip(exportMeet(req), res);
+    }),
+
+    /**
+     * @route GET /api/superadmin/entries/export
+     * @desc  Excel of the paid teams with paid-player counts per gender × age group.
+     */
+    exportEntries: asyncHandler(async (req, res) => {
+      const { buffer, fileName } = await container.resolve('entriesLotsExportService').entriesWorkbook(exportMeet(req));
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', contentDisposition('attachment', fileName));
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.send(buffer);
+    }),
+
     /**
      * @route GET /api/admin/lots
      * @route GET /api/superadmin/lots

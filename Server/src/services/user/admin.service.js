@@ -1184,6 +1184,7 @@ class AdminService extends UserService {
         ),
         isSubmitted: regTeam.isSubmitted,
         submittedAt: regTeam.submittedAt,
+        paymentVerifiedAt: regTeam.paymentVerifiedAt,
         paymentStatus: regTeam.paymentStatus,
         /*
          * Only the athletes in the CATEGORY that was asked for.

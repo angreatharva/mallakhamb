@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Shuffle, Filter, Users, ChevronDown, ChevronRight, Save, Trophy, Info } from 'lucide-react';
+import { Shuffle, Filter, Users, ChevronDown, ChevronRight, Save, Trophy, Info, Download } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { superAdminAPI } from '@/services/api';
 import { adminLotsAPI, superAdminLotsAPI } from '@/services/ordering/lots.api';
@@ -9,7 +9,8 @@ import { useAgeGroups, withAllAges, typesForAgeGroup, ageGroupLabel } from '../.
 import Dropdown from '@/components/auth/Dropdown';
 import ConfirmDialog from '@/components/auth/ConfirmDialog';
 import SortableList from '@/components/ordering/SortableList';
-import { SearchField } from '@/components/ui';
+import { Button, SearchField } from '@/components/ui';
+import { blobErrorMessage, fileNameOf, saveBlob } from '@/services/certificates.api';
 import { matchesSearch } from '@/utils/ui/search';
 import { logger } from '@/infrastructure/logger';
 import { FG, alpha } from '../../styles/tokens';
@@ -180,6 +181,21 @@ const AdminLots = () => {
 
   useEffect(() => { fetchRoster(); }, [fetchRoster]);
 
+  const [downloading, setDownloading] = useState(false);
+  /** Every category's lots of this meet, one Excel each, in a ZIP. */
+  const handleDownloadAll = async () => {
+    if (!activeCompetitionId) return;
+    setDownloading(true);
+    try {
+      const res = await lotsAPI.exportZip(isSuperAdmin ? { competitionId: activeCompetitionId } : {});
+      saveBlob(res.data, fileNameOf(res, `lots-${activeCompetition?.name || 'competition'}.zip`));
+    } catch (e) {
+      toast.error(await blobErrorMessage(e, 'Could not download the lots'));
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   const handleDrawLots = async () => {
     if (!categoryParams) return;
     setSaving(true);
@@ -292,7 +308,12 @@ const AdminLots = () => {
         <p className="type-tag mb-1 text-accent-fg">
           Lots &amp; Running Order
         </p>
-        <h2 className="type-display-m text-fg mb-6">Draw Lots</h2>
+        <div className="flex flex-wrap items-start justify-between gap-3 mb-6">
+          <h2 className="type-display-m text-fg m-0">Draw Lots</h2>
+          <Button variant="line" icon={Download} onClick={handleDownloadAll} disabled={!activeCompetitionId || downloading}>
+            {downloading ? 'Preparing…' : 'Download all lots (ZIP)'}
+          </Button>
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           {isSuperAdmin && (

@@ -92,7 +92,68 @@ describe('getOrderedRoster', () => {
     // 0 in a naive numeric compare, which would promote a team registered after
     // the draw to the head of the running order.
     expect(roster.teams.map((t) => t.name)).toEqual(['Charlie', 'Alpha', 'Bravo']);
-    expect(roster.teams[2].lotNo).toBeNull();
+    // ...and draws after everyone else (owner, 2026-12-06).
+    expect(roster.teams[2]).toMatchObject({ lotNo: 3, lateLot: true });
+  });
+
+  describe('teams entered after the draw (walk-in desk, competition day)', () => {
+    const at = (iso) => new Date(iso);
+    const late = (id, name, submittedAt, players) => ({ ...team(id, name, players), submittedAt: at(submittedAt) });
+
+    it('take the next lots in the order they arrived, after the highest drawn lot', async () => {
+      const { service } = buildService({
+        submittedTeams: [
+          team('t1', 'Alpha'), team('t2', 'Bravo'),
+          late('t3', 'Zulu', '2026-12-12T08:00:00Z'), late('t4', 'Echo', '2026-12-12T09:30:00Z'), late('t5', 'Delta', '2026-12-12T08:45:00Z'),
+        ],
+        orderDoc: { teamOrder: [{ team: 't2', lotNo: 1, position: 0 }, { team: 't1', lotNo: 2, position: 1 }] },
+      });
+      const roster = await service.getOrderedRoster(COMPETITION, CATEGORY);
+      expect(roster.teams.map((t) => [t.name, t.lotNo])).toEqual([['Bravo', 1], ['Alpha', 2], ['Zulu', 3], ['Delta', 4], ['Echo', 5]]);
+    });
+
+    it('keep their place after a Senior Judge reorder saved them without a lot', async () => {
+      const { service } = buildService({
+        submittedTeams: [team('t1', 'Alpha'), late('t3', 'Zulu', '2026-12-12T08:00:00Z')],
+        orderDoc: { teamOrder: [{ team: 't3', lotNo: null, position: 0 }, { team: 't1', lotNo: 1, position: 1 }] },
+      });
+      const roster = await service.getOrderedRoster(COMPETITION, CATEGORY);
+      // the dragged running order stands; the lot still says it came late
+      expect(roster.teams.map((t) => [t.name, t.lotNo])).toEqual([['Zulu', 2], ['Alpha', 1]]);
+    });
+
+    it('leave an undrawn category without lots', async () => {
+      const { service } = buildService({ submittedTeams: [team('t1', 'Alpha'), team('t2', 'Bravo')] });
+      const roster = await service.getOrderedRoster(COMPETITION, CATEGORY);
+      expect(roster.teams.map((t) => t.lotNo)).toEqual([null, null]);
+    });
+
+    it('an athlete added to a drawn team draws after its teammates', async () => {
+      const { service } = buildService({
+        submittedTeams: [team('t1', 'Alpha', [{ id: 'p1', first: 'Ann', last: 'A' }, { id: 'p2', first: 'Bob', last: 'B' }, { id: 'p3', first: 'Cal', last: 'C' }])],
+        orderDoc: {
+          teamOrder: [{ team: 't1', lotNo: 1, position: 0 }],
+          playerOrders: [{ team: 't1', players: [{ player: 'p2', lotNo: 1, position: 0 }, { player: 'p1', lotNo: 2, position: 1 }] }],
+        },
+      });
+      const roster = await service.getOrderedRoster(COMPETITION, CATEGORY);
+      expect(roster.teams[0].players.map((p) => [p.name, p.lotNo])).toEqual([['Bob B', 1], ['Ann A', 2], ['Cal C', 3]]);
+    });
+
+    it('a final numbers a late finalist after every drawn athlete, across teams', async () => {
+      const FINAL = { ...CATEGORY, competitionType: 'competition_2' };
+      const entry = (id, first) => ({ id, first, last: 'X' });
+      const withApparatus = (t) => ({ ...t, players: t.players.map((p) => ({ ...p, apparatus: { competition_2: ['Pole Mallakhamb'] } })) });
+      const { service } = buildService({
+        submittedTeams: [
+          withApparatus(team('t1', 'Alpha', [entry('p1', 'Ann'), entry('p3', 'Cal')])),
+          withApparatus(late('t2', 'Bravo', '2026-12-12T08:00:00Z', [entry('p2', 'Bob')])),
+        ],
+        orderDoc: { athleteOrder: [{ player: 'p2', team: 't2', lotNo: 1, position: 0 }, { player: 'p1', team: 't1', lotNo: 2, position: 1 }] },
+      });
+      const roster = await service.getOrderedRoster(COMPETITION, FINAL);
+      expect(roster.athletes.map((a) => [a.name, a.lotNo])).toEqual([['Bob X', 1], ['Ann X', 2], ['Cal X', 3]]);
+    });
   });
 
   it('keeps only athletes in the category being ordered', async () => {

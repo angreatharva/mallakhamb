@@ -25,6 +25,33 @@ const { ageMatches, entryInCompetition } = require('../../utils/data/category.ut
 const { SEQUENCE_JUDGE_TYPES } = require('../../utils/data/judge-assignment.util');
 
 /**
+ * Late arrivals draw after everyone else (owner, 2026-12-06): once a
+ * category's lots are drawn, a row with no lot — a team entered later at the
+ * walk-in desk or on competition day — gets the next numbers after the
+ * highest drawn lot, in the order given by `arrival` (earliest first). Worked
+ * out on every read, so the Lots page, the judges' order and the Excel ZIP
+ * agree; a redraw renumbers everyone. Mutates and returns `rows`.
+ *
+ * @template T
+ * @param {T[]} rows - each with `lotNo` (number|null)
+ * @param {(a: T, b: T) => number} arrival
+ * @returns {T[]}
+ */
+function fillLateLots(rows, arrival) {
+  const drawn = rows.map((r) => r.lotNo).filter((n) => typeof n === 'number');
+  if (!drawn.length) return rows;
+  let next = Math.max(...drawn);
+  rows.filter((r) => typeof r.lotNo !== 'number').sort(arrival).forEach((r) => {
+    next += 1;
+    r.lotNo = next;
+    r.lateLot = true;
+  });
+  return rows;
+}
+
+const timeOf = (d) => (d ? new Date(d).getTime() || Infinity : Infinity);
+
+/**
  * Competition II / III run PLAYER-wise (owner, 2026-11-17): one flat order of
  * athletes from every team, drawn and re-sequenced as one list. Competition I
  * stays team-wise (teams, then athletes inside each team).
@@ -218,6 +245,9 @@ class PerformanceOrderService {
       playerOrderByTeam.set(idStr(entry.team), byPlayer);
     }
 
+    // Rows with no stored position (entered since the last save) follow by lot, then name.
+    const byLot = (r) => String(typeof r.lotNo === 'number' ? r.lotNo : 1e9).padStart(10, '0') + r.name;
+
     const teams = (submittedTeams || []).map((team) => {
       const teamId = idStr(team._id);
       const playerOrder = playerOrderByTeam.get(teamId);
@@ -242,23 +272,36 @@ class PerformanceOrderService {
           };
         });
 
+      // A final's lots run across every team (athleteOrder), so only Competition I numbers inside a team.
+      if (!playerWise) fillLateLots(players, (a, b) => a.name.localeCompare(b.name));
+
       return {
         _id: team._id,
         name: team.name,
+        // When the team entered: submitted, or paid by webhook alone.
+        submittedAt: team.submittedAt || team.paymentVerifiedAt || null,
         coachName: team.coach?.name || fullName(team.coach) || '',
         lotNo: teamLots.get(teamId) ?? null,
         position: teamPositions.has(teamId) ? teamPositions.get(teamId) : null,
-        players: this.sortByStoredPosition(players, (p) => p.name),
+        players: this.sortByStoredPosition(players, byLot),
         playerCount: players.length,
       };
     });
 
-    const sortedTeams = this.sortByStoredPosition(teams, (t) => t.name);
+    // Competition I: a team entered after the draw runs after the drawn ones,
+    // in the order teams arrived. (A final draws its athletes, not its teams.)
+    if (!playerWise) {
+      fillLateLots(teams, (a, b) => timeOf(a.submittedAt) - timeOf(b.submittedAt) || a.name.localeCompare(b.name));
+    }
+    const sortedTeams = this.sortByStoredPosition(teams, byLot);
     // Every athlete of a final in ONE running order, each tagged with a team.
     const athletes = playerWise
       ? this.sortByStoredPosition(
-        sortedTeams.flatMap((t) => t.players.map((p) => ({ ...p, team: { _id: t._id, name: t.name } }))),
-        (p) => p.name
+        fillLateLots(
+          sortedTeams.flatMap((t) => t.players.map((p) => ({ ...p, team: { _id: t._id, name: t.name }, arrivedAt: t.submittedAt }))),
+          (a, b) => timeOf(a.arrivedAt) - timeOf(b.arrivedAt) || a.name.localeCompare(b.name)
+        ),
+        byLot
       )
       : [];
 
@@ -689,3 +732,5 @@ module.exports = PerformanceOrderService;
 module.exports.SEQUENCE_JUDGE_TYPES = SEQUENCE_JUDGE_TYPES;
 module.exports.secureShuffle = secureShuffle;
 module.exports.isPlayerWise = isPlayerWise;
+
+module.exports.fillLateLots = fillLateLots;

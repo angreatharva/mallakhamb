@@ -49,6 +49,7 @@ const CompetitionService = require('../services/competition/competition.service'
 const CompetitionStatusService = require('../services/competition/competition-status.service');
 const RegistrationService = require('../services/competition/registration.service');
 const PerformanceOrderService = require('../services/competition/performance-order.service');
+const EntriesLotsExportService = require('../services/export/entries-lots-export.service');
 const TeamService = require('../services/team/team.service');
 const ScoringService = require('../services/scoring/scoring.service');
 const CalculationService = require('../services/scoring/calculation.service');
@@ -615,6 +616,10 @@ function bootstrap() {
   container.register('authController', (c) => createAuthController(c), 'singleton');
   container.register('accountRequestController', (c) => createAccountRequestController(c), 'singleton');
   container.register('coachPlayerController', (c) => createCoachPlayerController(c), 'singleton');
+  container.register('entriesLotsExportService', (c) => new EntriesLotsExportService({
+    performanceOrderService: c.resolve('performanceOrderService'),
+    logger: c.resolve('logger'),
+  }), 'singleton');
   container.register('playerController', (c) => createPlayerController(c), 'singleton');
   container.register('judgeController', (c) => createJudgeController(c), 'singleton');
   container.register('superAdminController', (c) => createSuperAdminController(c), 'singleton');

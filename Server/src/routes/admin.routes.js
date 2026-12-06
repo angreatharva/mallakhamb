@@ -586,6 +586,19 @@ function createAdminRoutes(container) {
   // confirms they are on the panel they are reordering.
 
   /**
+   * @route   GET /api/admin/lots/export
+   * @desc    ZIP of the admin's meet: one Excel per category (Team Lot | Team)
+   * @access  Admin, SuperAdmin
+   */
+  router.get(
+    '/lots/export',
+    authMiddleware,
+    authorize,
+    validateCompetitionContext,
+    performanceOrderController.exportLots
+  );
+
+  /**
    * @route   GET /api/admin/lots
    * @desc    Teams + athletes for a category in running order
    * @access  Admin, SuperAdmin

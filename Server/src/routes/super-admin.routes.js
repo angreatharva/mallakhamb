@@ -63,6 +63,8 @@ function createSuperAdminRoutes(container) {
   // `validateCompetitionContext` — a superadmin is not scoped to one
   // competition and sends `competitionId` explicitly.
   const performanceOrderController = container.resolve('performanceOrderController');
+  router.get('/lots/export', performanceOrderController.exportLots);
+  router.get('/entries/export', performanceOrderController.exportEntries);
   router.get('/lots', performanceOrderValidator.getOrder(), handleValidationErrors, performanceOrderController.getOrder);
   router.post('/lots/draw', performanceOrderValidator.drawLots(), handleValidationErrors, performanceOrderController.drawLots);
   router.put('/lots/teams', performanceOrderValidator.setTeamOrder(), handleValidationErrors, performanceOrderController.setTeamOrder);

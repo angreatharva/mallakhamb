@@ -36,6 +36,12 @@ export const createLotsAPI = (basePath) => ({
 
   /** @param {{gender, ageGroup, competitionType, competitionId?, teamId: string, playerIds: string[]}} data */
   setPlayerOrder: (data) => api.put(`${basePath}/lots/players`, data),
+
+  /**
+   * Every category's lots as a ZIP (one Excel each). Admin / SuperAdmin only.
+   * @param {{competitionId?: string}} params
+   */
+  exportZip: (params) => api.get(`${basePath}/lots/export`, { params, responseType: 'blob', timeout: 300000 }),
 });
 
 export const adminLotsAPI = createLotsAPI('/admin');

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Trophy, Filter, Users, Search } from 'lucide-react';
+import { Trophy, Filter, Users, Search, Download } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { adminAPI, superAdminAPI } from '@/services/api';
 import { useRouteContext } from '../../contexts/RouteContext';
@@ -10,6 +10,7 @@ import { ResponsiveTeamTable } from '../../components/responsive/ResponsiveTable
 import { logger } from '@/infrastructure/logger';
 import { ResponsiveTeamFilters } from '../../components/responsive/ResponsiveFilters';
 import { Button, Dialog, Heading, StatusTag, TextLink } from '@/components/ui';
+import { blobErrorMessage, fileNameOf, saveBlob } from '@/services/certificates.api';
 import { DarkCard, FadeIn, EmptyState, LoadingState, DarkSearch } from '@/components/admin/AdminKit';
 
 const TeamModal = ({ team, onClose }) => (
@@ -75,6 +76,7 @@ const Teams = () => {
 
   const [competitions, setCompetitions] = useState([]);
   const [selectedCompetition, setSelectedCompetition] = useState(null);
+  const [downloadingEntries, setDownloadingEntries] = useState(false);
   const [loadingCompetitions, setLoadingCompetitions] = useState(false);
   const [teams, setTeams] = useState([]);
   const [selectedTeam, setSelectedTeam] = useState(null);
@@ -168,6 +170,19 @@ const Teams = () => {
   const competitionOptions = competitions.map(c => ({ value: c._id, label: `${c.name}${c.year ? ` (${c.year})` : ''}${c.place ? ` — ${c.place}` : ''}` }));
   const filtersReady = !isSuperAdmin || selectedCompetition;
 
+  /** The meet's paid teams with paid-player counts per gender × age group. */
+  const handleDownloadEntries = async () => {
+    setDownloadingEntries(true);
+    try {
+      const res = await superAdminAPI.exportEntries(selectedCompetition.value);
+      saveBlob(res.data, fileNameOf(res, `entries-${selectedCompetition.label || 'competition'}.xlsx`));
+    } catch (e) {
+      toast.error(await blobErrorMessage(e, 'Could not download the entries'));
+    } finally {
+      setDownloadingEntries(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <TeamModal team={selectedTeam} onClose={() => setSelectedTeam(null)} />
@@ -184,6 +199,13 @@ const Teams = () => {
               <Dropdown searchable options={competitionOptions} value={selectedCompetition} onChange={setSelectedCompetition}
                 placeholder={loadingCompetitions ? 'Loading competitions…' : 'Select a competition first'} disabled={loadingCompetitions} />
               {!selectedCompetition && <p className="text-xs mt-2 text-accent-fg">Select a competition to enable filters.</p>}
+              {selectedCompetition && (
+                <div className="mt-3">
+                  <Button variant="line" icon={Download} onClick={handleDownloadEntries} disabled={downloadingEntries}>
+                    {downloadingEntries ? 'Preparing…' : 'Download entries (Excel)'}
+                  </Button>
+                </div>
+              )}
             </div>
           )}
 
