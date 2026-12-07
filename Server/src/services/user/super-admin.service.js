@@ -2,7 +2,7 @@ const { fullName, coachCard, enteredPlayerCard, stripSensitiveFields } = require
 const { NotFoundError, ValidationError } = require('../../errors');
 const mongoose = require('mongoose');
 const { EMAIL_TYPES } = require('../../models/Player');
-const { calculatePlayerAdditionAmount, resolveFeeWindow } = require('../../config/payment.config');
+const { calculatePlayerAdditionAmount, resolveFeeWindow, ageGenderBreakdown } = require('../../config/payment.config');
 const { applyApparatusByGender } = require('../../utils/data/competition-apparatus.util');
 const { applyAgeGroups } = require('../../utils/data/custom-age-groups.util');
 const { hasRoomInSquad, isValidTeamSize, TEAM_SIZES } = require('../../utils/scoring/team-championship.util');
@@ -694,7 +694,8 @@ class SuperAdminService {
         boysTeams,
         girlsTeams,
         totalBoys,
-        totalGirls
+        totalGirls,
+        ageGenderBreakdown: ageGenderBreakdown(activeTeams)
       };
     } else {
       // Get stats for all competitions

@@ -30,7 +30,7 @@ import { adminCertificatesAPI, superAdminCertificatesAPI } from '@/services/cert
 import { useAgeGroupValues, ageGroupLabel } from '../../hooks/useAgeGroups';
 import { logger } from '@/infrastructure/logger';
 import ConfirmDialog from '@/components/auth/ConfirmDialog';
-import { Button, EmptyState, Heading, Panel, Stat, StatusTag, Tag } from '@/components/ui';
+import { Button, DataTable, EmptyState, Heading, Panel, Stat, StatusTag, Tag } from '@/components/ui';
 import { AppHeader } from '@/components/shell';
 
 // ─── Age group label helper ───────────────────────────────────────────────────
@@ -89,6 +89,28 @@ const _JudgeGroupCard = ({ item, startingCompTypes, onStart, loadingJudgesSummar
 const StatPanel = ({ label, value }) => (
   <Panel className="ui-fade-in"><Stat label={label} value={value ?? 0} /></Panel>
 );
+
+// ─── Entries per age group + gender, and how many have paid ──────────────────
+const GENDER_LABEL = { Male: 'Boys', Female: 'Girls' };
+export const AgeGenderTable = ({ rows, competition }) => {
+  if (!rows?.length) return null;
+  const sum = (k) => rows.reduce((n, r) => n + r[k], 0);
+  const all = [...rows, { ageGroup: 'ALL', gender: '', total: sum('total'), paid: sum('paid') }];
+  return (
+    <DataTable
+      caption="Players by age group"
+      getRowKey={(r) => `${r.ageGroup}|${r.gender}`}
+      rows={all}
+      columns={[
+        { key: 'ageGroup', header: 'Age group', render: (r) => (r.ageGroup === 'ALL' ? <strong>Total</strong> : ageGroupLabel(r.ageGroup, competition)) },
+        { key: 'gender', header: 'Gender', render: (r) => GENDER_LABEL[r.gender] || r.gender },
+        { key: 'total', header: 'Players', numeric: true },
+        { key: 'paid', header: 'Paid', numeric: true },
+        { key: 'unpaid', header: 'Not paid', numeric: true, render: (r) => r.total - r.paid },
+      ]}
+    />
+  );
+};
 
 /**
  * UnifiedDashboard - A unified dashboard component that adapts to admin and superadmin roles
@@ -445,6 +467,7 @@ const UnifiedDashboard = ({ routePrefix: routePrefixProp }) => {
           <StatPanel label="Total Boys" value={stats?.totalBoys} />
           <StatPanel label="Total Girls" value={stats?.totalGirls} />
         </div>
+        <AgeGenderTable rows={stats?.ageGenderBreakdown} competition={currentCompetition} />
       </div>
 
       {/* Judges Assignment Status */}
@@ -563,6 +586,15 @@ const UnifiedDashboard = ({ routePrefix: routePrefixProp }) => {
           <StatPanel label="Total Boys" value={competitionStats?.totalBoys} />
           <StatPanel label="Total Girls" value={competitionStats?.totalGirls} />
         </div>
+
+        {selectedCompetition && (
+          <div className="mt-6">
+            <AgeGenderTable
+              rows={competitionStats?.ageGenderBreakdown}
+              competition={competitions.find(c => c._id === selectedCompetition)}
+            />
+          </div>
+        )}
 
         {!selectedCompetition && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">

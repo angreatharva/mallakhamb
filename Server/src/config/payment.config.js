@@ -253,6 +253,30 @@ function paidPlayerIds(paidEntries) {
 }
 
 /**
+ * Entries per age group + gender, and how many of them are paid, for the
+ * admin / Super Admin dashboards. Paid = in `paidEntries`; a team paid before
+ * that field existed (completed, no paidEntries) counts all its players paid.
+ * @param {Array} registeredTeams
+ * @returns {Array<{ageGroup:string, gender:string, total:number, paid:number}>}
+ */
+function ageGenderBreakdown(registeredTeams) {
+  const rows = new Map();
+  for (const team of registeredTeams || []) {
+    const paid = paidPlayerIds(team.paidEntries);
+    const legacyPaid = team.paymentStatus === 'completed' && paid.size === 0;
+    for (const entry of team.players || []) {
+      const key = `${entry.ageGroup}|${entry.gender}`;
+      const row = rows.get(key) || { ageGroup: entry.ageGroup, gender: entry.gender, total: 0, paid: 0 };
+      row.total += 1;
+      if (legacyPaid || paid.has(entryPlayerId(entry))) row.paid += 1;
+      rows.set(key, row);
+    }
+  }
+  return [...rows.values()].sort((a, b) =>
+    String(a.ageGroup).localeCompare(String(b.ageGroup)) || String(a.gender).localeCompare(String(b.gender)));
+}
+
+/**
  * The squad entries that still owe their fee: every entry whose player is not
  * in `paidEntries`. After the Super Admin reopens a paid team (owner,
  * 2026-11-17) only the players added since are charged; a player who has paid
@@ -396,6 +420,7 @@ module.exports = {
   calculateTeamPaymentAmount,
   unpaidPlayers,
   paidPlayerIds,
+  ageGenderBreakdown,
   paidEntriesAfterPayment,
   calculatePlayerAdditionAmount,
   calculatePlayerFee,

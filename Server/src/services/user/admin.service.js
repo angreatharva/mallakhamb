@@ -42,6 +42,7 @@ const {
 } = require('../../utils/data/user-projection.util');
 const { isSubmittedRegistration } = require('../../utils/data/team-visibility.util');
 const { apparatusList } = require('../../utils/data/apparatus.util');
+const { ageGenderBreakdown } = require('../../config/payment.config');
 const { pageMeta } = require('../../utils/data/pagination.util');
 
 class AdminService extends UserService {
@@ -609,6 +610,7 @@ class AdminService extends UserService {
         totalGirls,
         submittedTeams,
         totalJudges,
+        ageGenderBreakdown: ageGenderBreakdown(activeTeams),
         competition: {
           name: competition.name,
           startDate: competition.startDate,

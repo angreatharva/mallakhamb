@@ -565,6 +565,17 @@ const schemas = {
       totalGirls: { type: 'integer' },
       submittedTeams: { type: 'integer' },
       totalJudges: { type: 'integer' },
+      ageGenderBreakdown: {
+        type: 'array',
+        description: 'Entries per age group + gender; `paid` = fee paid.',
+        items: {
+          type: 'object',
+          properties: {
+            ageGroup: { type: 'string' }, gender: { type: 'string' },
+            total: { type: 'integer' }, paid: { type: 'integer' },
+          },
+        },
+      },
       competition: {
         type: 'object',
         properties: {
