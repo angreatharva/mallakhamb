@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useId, useContext } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { CheckCircle, Send, BookOpen, X, Minus
+import { CheckCircle, Send, Minus
 } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
@@ -30,51 +30,6 @@ import ScorerScoring from './ScorerScoring'; // Import scorer component
 import TimeKeeperScoring from './TimeKeeperScoring';
 import { J, JudgeAmbience, PANEL_REVIEW_PATH, ACTIVE_SESSION_KEY, playerIdOf, normalizeBreakdown, DecimalInput, scoringCacheKey, DifficultyPicker, DIFFICULTY_CLASSES, JudgeHeader, ScoringFor, SlipReadOnly } from './judgeShared';
 import { useJudgeSession, useJudgeInfo, useJudgePanelData } from './useJudgePanelData';
-import { BodyScrollLock } from '@/hooks/useBodyScrollLock';
-
-// ─── COP PDF Modal ────────────────────────────────────────────────────────────
-const CopPdfModal = ({ isOpen, onClose }) => {
-  if (!isOpen) return null;
-  return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[9999] flex flex-col" data-appearance="dark" role="dialog" aria-modal="true" aria-label="Code of Points" style={{ background: 'var(--scrim)', backdropFilter: 'blur(12px)' }}>
-          <BodyScrollLock />
-          {/* Modal header */}
-          <div
-            className="flex items-center justify-between px-4 sm:px-6 py-3 flex-shrink-0 border-b"
-            style={{ background: 'rgb(var(--accent) / 0.12)', borderColor: 'rgb(var(--accent) / 0.25)' }}
-          >
-            <div className="flex items-center gap-3">
-              <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
-                style={{ background: 'rgb(var(--accent))' }}
-              >
-                <BookOpen className="w-4 h-4 text-ink" />
-              </div>
-              <div>
-                <p className="text-ink font-black text-sm leading-tight">Code of Points</p>
-                <p className="text-xs" style={{ color: 'rgb(var(--accent-fg) / 0.8)' }}>COP Mallakhamb — Rules &amp; Scoring Guide</p>
-              </div>
-            </div>
-            <button onClick={onClose} className="w-9 h-9 tap-safe rounded-xl flex items-center justify-center border transition-all duration-200 hover:bg-red-500/10" style={{ borderColor: 'rgb(var(--danger-fg) / 0.3)', color: FG.danger }} aria-label="Close COP PDF">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-          {/* PDF iframe */}
-          <div className="flex-1 min-h-0">
-            <iframe
-              src="/docs/COP-Mallakhamb.pdf"
-              title="COP Mallakhamb Rules"
-              className="w-full h-full"
-              style={{ border: 'none' }}
-            />
-          </div>
-        </div>
-      )}
-    </AnimatePresence>
-  );
-};
 
 const ScoreInput = ({ label, ariaLabel, value, onChange, hint }) => {
   const readOnly = useContext(SlipReadOnly);
@@ -238,7 +193,6 @@ const JudgeSlip = () => {
 
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [showCopModal, setShowCopModal] = useState(false);
   // Senior Judge's "Absent" (user rule 2026-11-15) — asks before it writes.
   const [confirmAbsent, setConfirmAbsent] = useState(false);
   /*
@@ -826,9 +780,6 @@ const JudgeSlip = () => {
                             </span>
                           </div>
 
-                          <button onClick={() => setShowCopModal(true)} className="w-full flex items-center justify-center gap-2 py-3 min-h-[44px] rounded-xl border text-xs font-bold transition-all duration-200 mt-2" style={{ borderColor: 'rgb(var(--accent) / 0.3)', color: 'rgb(var(--accent-fg))', background: 'rgb(var(--accent) / 0.06)' }}>
-                            <BookOpen className="w-3.5 h-3.5" aria-hidden="true" /> View COP Rules Reference
-                          </button>
                         </div>
                       )}
 
@@ -853,14 +804,11 @@ const JudgeSlip = () => {
 
                           <div className="flex items-center justify-between pt-3 border-t border-ink/5">
                             <span className="text-xs font-bold text-fg-muted">Combination Subtotal</span>
-                            <span className="text-xl font-black text-fg-secondary">
+                            <span className="text-xl font-black" style={{ color: Math.abs(scores.combination.total - 1.60) < 0.01 ? FG.success : FG.warning }}>
                               {scores.combination.total.toFixed(2)} <span className="text-xs font-normal text-fg-muted">/ 1.60</span>
                             </span>
                           </div>
 
-                          <button onClick={() => setShowCopModal(true)} className="w-full flex items-center justify-center gap-2 py-3 min-h-[44px] rounded-xl border text-xs font-bold transition-all duration-200 mt-2" style={{ borderColor: 'rgb(var(--accent) / 0.3)', color: 'rgb(var(--accent-fg))', background: 'rgb(var(--accent) / 0.06)' }}>
-                            <BookOpen className="w-3.5 h-3.5" aria-hidden="true" /> View COP Rules Reference
-                          </button>
                         </div>
                       )}
 
@@ -911,9 +859,6 @@ const JudgeSlip = () => {
                             <ScoreRow label="4. Originality" value={parseFloat(scores.bonus || 0)} max="0.20" />
                           </div>
 
-                          <button onClick={() => setShowCopModal(true)} className="w-full flex items-center justify-center gap-2 py-3 min-h-[44px] rounded-xl border text-xs font-bold transition-all duration-200" style={{ borderColor: 'rgb(var(--accent) / 0.3)', color: 'rgb(var(--accent-fg))', background: 'rgb(var(--accent) / 0.06)' }}>
-                            <BookOpen className="w-3.5 h-3.5" aria-hidden="true" /> View COP Rules Reference
-                          </button>
                         </div>
                       )}
                               </div>
@@ -986,7 +931,7 @@ const JudgeSlip = () => {
                         ))}
                       </div>
                       <div className="flex justify-end pt-2">
-                        <span className="text-lg font-black text-fg-secondary">
+                        <span className="text-lg font-black" style={{ color: Math.abs(scores.combination.total - 1.60) < 0.01 ? FG.success : FG.warning }}>
                           {scores.combination.total.toFixed(2)} <span className="text-xs font-normal text-fg-muted">/ 1.60</span>
                         </span>
                       </div>
@@ -1054,9 +999,6 @@ const JudgeSlip = () => {
                           Not connected to server. Scores cannot be submitted.
                         </p>
                       )}
-                      <button onClick={() => setShowCopModal(true)} className="flex items-center justify-center gap-2 py-2.5 rounded-xl border text-xs font-bold transition-all duration-200" style={{ borderColor: 'rgb(var(--accent) / 0.3)', color: 'rgb(var(--accent-fg))', background: 'rgb(var(--accent) / 0.06)' }}>
-                        <BookOpen className="w-3.5 h-3.5" aria-hidden="true" /> COP Rules
-                      </button>
                     </div>
                   </div>
                 </div>
@@ -1101,7 +1043,6 @@ const JudgeSlip = () => {
       </main>
 
       {/* Modals */}
-      <CopPdfModal isOpen={showCopModal} onClose={() => setShowCopModal(false)} />
       <ConfirmDialog open={confirmAbsent} onClose={() => setConfirmAbsent(false)} onConfirm={markAbsent}
         tone="danger" confirmText="Mark Absent" title={`Mark ${selectedPlayer.name} absent?`}>
         Every judge&apos;s score, the time and every deduction are saved as 0, and the final score is 0.00.

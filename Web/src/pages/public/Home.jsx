@@ -113,7 +113,6 @@ const Home = () => {
             <li className="opt"><a href="#name">The sport</a></li>
             <li className="opt"><a href="#apparatus">Apparatus</a></li>
             <li className="opt"><a href="#code">Scoring</a></li>
-            <li className="opt"><Link to="/certificates">Certificates</Link></li>
             <li><Link className="live-link" to="/scores"><span className="dot" aria-hidden="true" />Live scores</Link></li>
             <li className="masthead__appearance"><AppearanceMenu /></li>
           </ul>

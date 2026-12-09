@@ -45,7 +45,8 @@ const FinalsSection = ({ competition }) => {
   if (!competition) {
     return <EmptyState tag="Select a Competition" className="ui-fade-in">Pick a competition to see who qualified for its finals.</EmptyState>;
   }
-  if (finals === undefined) return <div className="space-y-3">{[...Array(3)].map((_, i) => <SkeletonRow key={i} />)}</div>;
+  // null too: the first render after picking a meet runs before the effect.
+  if (finals == null) return <div className="space-y-3">{[...Array(3)].map((_, i) => <SkeletonRow key={i} />)}</div>;
   if (!finals.length) {
     return <EmptyState tag="No Finalists Yet" className="ui-fade-in">Finalists appear here as Competition I results are locked.</EmptyState>;
   }
