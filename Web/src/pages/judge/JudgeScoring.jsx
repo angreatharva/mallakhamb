@@ -1144,10 +1144,15 @@ const JudgeScoring = () => {
   // a person seated as both Scorer and Time Keeper it carries the role they
   // chose in the dashboard's role popup. The stored primary seat only covers a
   // refresh that lost the state.
+  // A session naming an athlete comes from the team roster or Panel Review and
+  // is always a judge slip. Without this, a Senior Judge whose PRIMARY seat is
+  // Scorer (other panels in the same meet) got the Scorer view, which found no
+  // team and bounced to the dashboard (prod, 2026-12-09, Male Under 10).
+  const isSlip = !!location.state?.player;
   const primary = storedJudgeUser?.judgeType;
-  const isScorer = location.state?.isScorer
-    || (!location.state?.isTimeKeeper && primary === 'Scorer');
-  const isTimeKeeper = !isScorer
+  const isScorer = !isSlip && (location.state?.isScorer
+    || (!location.state?.isTimeKeeper && primary === 'Scorer'));
+  const isTimeKeeper = !isSlip && !isScorer
     && (location.state?.isTimeKeeper || primary === 'Time Keeper');
 
   if (isTimeKeeper) return <TimeKeeperScoring />;

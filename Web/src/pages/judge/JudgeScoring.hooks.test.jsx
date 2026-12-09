@@ -24,6 +24,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // --- Mutable router state, flipped between renders -------------------------
 let mockLocation = { state: null, pathname: '/judge/scoring' };
+let mockStoredJudge = null;
 
 // The running-order hook opens its own socket and API read; its ordering
 // has its own test (useRunningOrder.test.jsx).
@@ -39,7 +40,7 @@ vi.mock('react-router-dom', () => ({
 // --- Session storage: no stored judge, so `isScorer` depends solely on
 //     location.state (the exact condition described in the audit).
 vi.mock('@/utils/auth/secureStorage', () => ({
-  secureStorage: { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() },
+  secureStorage: { getItem: () => mockStoredJudge, setItem: vi.fn(), removeItem: vi.fn() },
 }));
 
 vi.mock('../../contexts/AuthContext', () => ({ useAuth: () => ({ logout: vi.fn() }) }));
@@ -98,6 +99,7 @@ describe('HIGH-W1 — conditional hooks in JudgeScoring', () => {
     // React logs the hook-order violation before throwing; keep the run quiet.
     consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     mockLocation = { state: null, pathname: '/judge/scoring' };
+    mockStoredJudge = null;
   });
 
   afterEach(() => {
@@ -145,5 +147,14 @@ describe('HIGH-W1 — conditional hooks in JudgeScoring', () => {
 
     const logged = consoleError.mock.calls.map((args) => String(args[0] ?? '')).join('\n');
     expect(logged).not.toMatch(/Rendered more hooks|change in the order of Hooks/);
+  });
+
+  it('opens the judge slip for a player even when the primary seat is Scorer', () => {
+    // Senior Judge in one category, Scorer on the meet's other panels: the
+    // stored primary seat is Scorer, but a roster tap names an athlete.
+    mockStoredJudge = JSON.stringify({ judgeType: 'Scorer' });
+    mockLocation = { state: { team: { _id: 't1' }, player: { id: 'p1' } }, pathname: '/judge/scoring' };
+    const { queryByTestId } = render(<JudgeScoring />);
+    expect(queryByTestId('scorer-view')).not.toBeInTheDocument();
   });
 });
