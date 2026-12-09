@@ -277,22 +277,42 @@ function ageGenderBreakdown(registeredTeams) {
 }
 
 /**
- * The squad entries that still owe their fee: every entry whose player is not
- * in `paidEntries`. After the Super Admin reopens a paid team (owner,
- * 2026-11-17) only the players added since are charged; a player who has paid
- * is never charged again.
+ * Paid places left by players removed after the team paid: `paidEntries` whose
+ * player is no longer in the squad.
+ * @param {Array} players
+ * @param {Array} [paidEntries]
+ * @returns {Array}
+ */
+function vacatedPaidEntries(players, paidEntries) {
+  const inSquad = new Set((players || []).map((entry) => entryPlayerId(entry)).filter(Boolean));
+  return (paidEntries || []).filter((e) => {
+    const id = entryPlayerId(e);
+    return id && !inSquad.has(id);
+  });
+}
+
+/**
+ * The squad entries that still owe their fee. After the Super Admin reopens a
+ * paid team (owner, 2026-11-17) a player who has paid is never charged again,
+ * and a player removed after payment leaves a paid place the next new player
+ * takes for free — the team paid for places (owner, 2026-12-09). Only new
+ * players beyond those places are charged.
  * @param {Array} players
  * @param {Array} [paidEntries]
  * @returns {Array}
  */
 function unpaidPlayers(players, paidEntries) {
   const paid = paidPlayerIds(paidEntries);
-  return (players || []).filter((entry) => !paid.has(entryPlayerId(entry)));
+  const notPaid = (players || []).filter((entry) => !paid.has(entryPlayerId(entry)));
+  return notPaid.slice(vacatedPaidEntries(players, paidEntries).length);
 }
 
 /**
- * `paidEntries` after a payment covering `players`: the earlier ones, plus
- * every player of `players` not yet in it with the fee they paid now.
+ * `paidEntries` after a payment (or a free resubmit) covering `players`: the
+ * paid players still in the squad; each new player takes over a vacated paid
+ * place (its amount and date) while any are left, the rest are recorded with
+ * the fee they paid now; vacated places nobody took stay as the non-refundable
+ * record.
  * @param {Array} players - the squad the payment was priced on
  * @param {Array} [paidEntries]
  * @param {Object} competition
@@ -300,17 +320,22 @@ function unpaidPlayers(players, paidEntries) {
  * @returns {Array<{player: *, amount: number, paidAt: Date}>}
  */
 function paidEntriesAfterPayment(players, paidEntries, competition, at = new Date()) {
-  const kept = (paidEntries || []).map((e) => ({ player: e.player?._id ?? e.player, amount: e.amount, paidAt: e.paidAt }));
+  const copy = (e) => ({ player: e.player?._id ?? e.player, amount: e.amount, paidAt: e.paidAt });
+  const vacated = vacatedPaidEntries(players, paidEntries);
+  const kept = (paidEntries || []).filter((e) => !vacated.includes(e)).map(copy);
   // The amount is a record only (nothing prices from it), so a meet without a
   // valid fee records 0 rather than refusing to mark the players paid.
   const feeOf = (entry) => {
     try { return calculatePlayerFee(entry, competition) + getLateFeePerPlayer(competition, at); } catch { return 0; }
   };
-  for (const entry of unpaidPlayers(players, paidEntries)) {
-    if (!entryPlayerId(entry)) continue;
-    kept.push({ player: entry.player?._id ?? entry.player, amount: feeOf(entry), paidAt: at });
-  }
-  return kept;
+  const paid = paidPlayerIds(paidEntries);
+  const newcomers = (players || []).filter((entry) => entryPlayerId(entry) && !paid.has(entryPlayerId(entry)));
+  newcomers.forEach((entry, i) => {
+    const player = entry.player?._id ?? entry.player;
+    const place = vacated[i];
+    kept.push(place ? { player, amount: place.amount, paidAt: place.paidAt } : { player, amount: feeOf(entry), paidAt: at });
+  });
+  return [...kept, ...vacated.slice(newcomers.length).map(copy)];
 }
 
 /**

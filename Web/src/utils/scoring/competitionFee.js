@@ -175,10 +175,19 @@ const entryPlayerId = (entry) => {
   return id === undefined || id === null ? null : String(id);
 };
 
+/** Paid places left by players removed after the team paid (Server payment.config#vacatedPaidEntries). */
+function vacatedPaidEntries(players, paidEntries) {
+  const inSquad = new Set((players || []).map((entry) => entryPlayerId(entry)).filter(Boolean));
+  return (paidEntries || []).filter((e) => {
+    const id = entryPlayerId(e);
+    return id && !inSquad.has(id);
+  });
+}
+
 /**
- * The squad entries that still owe their fee: every entry whose player is not
- * in `paidEntries` (Server payment.config#unpaidPlayers). After the Super
- * Admin reopens a paid team only the players added since are charged.
+ * The squad entries that still owe their fee (Server payment.config#unpaidPlayers).
+ * A paid player is never charged again, and a player removed after payment
+ * leaves a paid place the next new player takes for free (owner, 2026-12-09).
  *
  * @param {Array} players
  * @param {Array} [paidEntries] - registeredTeam.paidEntries
@@ -186,32 +195,23 @@ const entryPlayerId = (entry) => {
  */
 export function unpaidPlayers(players, paidEntries) {
   const paid = new Set((paidEntries || []).map((e) => entryPlayerId(e)).filter(Boolean));
-  return (players || []).filter((entry) => !paid.has(entryPlayerId(entry)));
-}
-
-/** Has this squad entry's fee been paid already? */
-export function isPlayerPaid(entry, paidEntries) {
-  const id = entryPlayerId(entry);
-  return !!id && (paidEntries || []).some((e) => entryPlayerId(e) === id);
+  const notPaid = (players || []).filter((entry) => !paid.has(entryPlayerId(entry)));
+  return notPaid.slice(vacatedPaidEntries(players, paidEntries).length);
 }
 
 /**
- * Fees already paid for players who are no longer in the squad: entries in
- * `paidEntries` whose player was removed after the team was reopened. Entry fees
- * are non-refundable (owner, 2026-11-18), so these stay paid — the coach sees
- * them as "Non-refundable entry fee", and the player is not charged again if
- * they are added back.
+ * Paid places nobody has taken: players removed after payment, beyond the new
+ * players who replaced them. Entry fees are non-refundable (owner,
+ * 2026-11-18), so the coach sees these as "Non-refundable entry fee".
  *
  * @param {Array} players - the current squad (registeredTeam.players)
  * @param {Array} [paidEntries] - registeredTeam.paidEntries
  * @returns {{ count: number, amount: number }}
  */
 export function paidButRemoved(players, paidEntries) {
-  const inSquad = new Set((players || []).map((entry) => entryPlayerId(entry)).filter(Boolean));
-  const gone = (paidEntries || []).filter((e) => {
-    const id = entryPlayerId(e);
-    return id && !inSquad.has(id);
-  });
+  const paid = new Set((paidEntries || []).map((e) => entryPlayerId(e)).filter(Boolean));
+  const newcomers = (players || []).filter((entry) => entryPlayerId(entry) && !paid.has(entryPlayerId(entry))).length;
+  const gone = vacatedPaidEntries(players, paidEntries).slice(newcomers);
   return {
     count: gone.length,
     amount: gone.reduce((sum, e) => sum + (Number(e.amount) || 0), 0),

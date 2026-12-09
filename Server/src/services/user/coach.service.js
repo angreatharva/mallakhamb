@@ -906,6 +906,8 @@ class CoachService extends UserService {
       isSubmitted: true,
       submittedAt: now,
       paymentStatus: 'completed',
+      // replacements move into the paid places of the players they replaced
+      paidEntries: paidEntriesAfterPayment(registeredTeam.players, registeredTeam.paidEntries, competition, now),
     });
     if (this.transactionRepository) {
       const team = await this.teamRepository.findById(registeredTeam.team);

@@ -9,7 +9,7 @@ import { loadRazorpayScript, RAZORPAY_THEME } from '@/utils/payment/razorpay';
 import { Button, Heading, Input, Notice, Panel, Tag as UiTag, TextLink } from '@/components/ui';
 import { PageHeader } from '@/components/shell';
 import {
-  getCompetitionPlayerFeeRupees, calculateTeamPaymentAmount, calculatePlayerFee, unpaidPlayers, isPlayerPaid, paidButRemoved,
+  getCompetitionPlayerFeeRupees, calculateTeamPaymentAmount, calculatePlayerFee, unpaidPlayers, paidButRemoved,
   resolveFeeWindow, formatFeeWindowDate, FEE_PHASE,
 } from '@/utils/scoring/competitionFee';
 
@@ -290,7 +290,8 @@ const CoachPayment = () => {
   // A team the Super Admin reopened lists who has paid: only the others owe.
   const paidEntries = team?.paidEntries || [];
   const reopened = paidEntries.length > 0;
-  const playerCount = unpaidPlayers(team?.players || [], paidEntries).length;
+  const owing = unpaidPlayers(team?.players || [], paidEntries);
+  const playerCount = owing.length;
   const lateFeeTotal = feeWindow.lateFeePerPlayer * playerCount;
   const nothingNewToPay = reopened && playerCount === 0 && (team?.players?.length || 0) > 0;
   // Paid players the coach removed after the reopen: their fee is not refunded.
@@ -458,7 +459,7 @@ const CoachPayment = () => {
               <Notice tone="info" title="Team reopened by the admin" className="mb-5">
                 {nothingNewToPay
                   ? `Every player is already paid for. Submit the team again to lock it — nothing is charged.${removedNote}`
-                  : `Players already paid for are not charged again. You pay only for the ${playerCount} new player${playerCount === 1 ? '' : 's'}.${removedNote}`}
+                  : `Players already paid for are not charged again, and a player replacing a removed one takes their paid place. You pay only for the ${playerCount} new player${playerCount === 1 ? '' : 's'}.${removedNote}`}
               </Notice>
             )}
 
@@ -474,7 +475,7 @@ const CoachPayment = () => {
                           ({typeof p.apparatus === 'string' ? p.apparatus : (Object.keys(p.apparatus||{}).length > 0 ? 'Multiple' : 'Base')})
                         </span>
                       </div>
-                      {isPlayerPaid(p, paidEntries)
+                      {!owing.includes(p)
                         ? <span className="text-success-fg type-caption">Paid</span>
                         : <span className="text-fg tabular-nums">₹{calculatePlayerFee(p, team.competition).toLocaleString()}</span>}
                     </div>

@@ -188,4 +188,26 @@ describe('owner scenario 2026-11-18: 4 paid, reopen +1, reopen -2', () => {
     expect(paidButRemoved(five, paidFive)).toEqual({ count: 0, amount: 0 });
     expect(paidButRemoved(five, [])).toEqual({ count: 0, amount: 0 });
   });
+
+  // owner 2026-12-09: the team paid for places — a replacement takes a removed player's place free
+  it('two removed, two replacements + one more: pays ₹100, nothing left non-refundable', () => {
+    const squad = [...three, entry('n1'), entry('n2'), entry('n3')];
+    expect(both(squad, paidFive)).toBe(100);
+    expect(paidButRemoved(squad, paidFive)).toEqual({ count: 0, amount: 0 });
+
+    const after = serverPayment.paidEntriesAfterPayment(squad, paidFive, FLAT, at);
+    expect(after.map((e) => e.player).sort()).toEqual(['n1', 'n2', 'n3', 'p1', 'p3', 'p5']);
+    expect(both(squad, after)).toBe(0);
+    // the replaced players' places are taken: adding one back now pays
+    expect(both([...squad, entry('p2')], after)).toBe(100);
+  });
+
+  it('one replacement for two removed: free, one place still shown non-refundable', () => {
+    const squad = [...three, entry('n1')];
+    expect(both(squad, paidFive)).toBe(0);
+    expect(paidButRemoved(squad, paidFive)).toEqual({ count: 1, amount: 100 });
+    const after = serverPayment.paidEntriesAfterPayment(squad, paidFive, FLAT, at);
+    expect(after).toHaveLength(5);
+    expect(paidButRemoved(squad, after)).toEqual({ count: 1, amount: 100 });
+  });
 });
