@@ -313,6 +313,13 @@ describe('copRules — tolerance gate (COP §3.4)', () => {
     expect(calc.seniorScore).toBe(9.4);
     expect(calc.baseScoreApplied).toBe(true);
   });
+
+  it('a float gap equal to the tolerance stays within it (8.40 vs 8.20)', () => {
+    // 8.4 - 8.2 = 0.2000000000000011; COP applies the base only above it.
+    const calc = calculateAverageMarks({ seniorJudge: 8.2, judge1: 8.3, judge2: 8.4, judge3: 8.4, judge4: 8.5 }, 5);
+    expect(calc.baseScoreApplied).toBe(false);
+    expect(calc.average).toBeCloseTo(8.4, 3);
+  });
 });
 
 describe('copRules — panel-size rules', () => {

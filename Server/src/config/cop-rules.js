@@ -596,6 +596,17 @@ function validateSlipBreakdown(breakdown) {
   const execution = Number(breakdown.execution ?? 0);
   const bonus = Number(breakdown.bonus ?? breakdown.originality ?? 0);
 
+  // No section of a slip is ever below 0, and element counts are whole
+  // numbers from 0 (judging e2e loop F5: -3 A-class elements was stored).
+  for (const [name, value] of [['Difficulty', difficulty], ['Combination', combination], ['Execution', execution]]) {
+    if (!Number.isFinite(value) || value < -EPS) return { valid: false, error: `${name} must be a number from 0` };
+  }
+  for (const cls of ['aClass', 'bClass', 'cClass']) {
+    const n = breakdown.difficulty?.[cls];
+    if (n !== undefined && n !== null && !(Number.isInteger(Number(n)) && Number(n) >= 0)) {
+      return { valid: false, error: `${cls[0].toUpperCase()}-class count must be a whole number from 0` };
+    }
+  }
   if (difficulty > POINT_CEILINGS.difficulty + EPS) {
     return { valid: false, error: `Difficulty ${difficulty} exceeds ceiling ${POINT_CEILINGS.difficulty}` };
   }
@@ -611,6 +622,26 @@ function validateSlipBreakdown(breakdown) {
   const total = difficulty + combination + execution + bonus;
   if (total > POINT_CEILINGS.total + EPS) {
     return { valid: false, error: `Slip total ${total.toFixed(2)} exceeds ${POINT_CEILINGS.total}` };
+  }
+  return { valid: true, error: null };
+}
+
+/**
+ * A judge's own slip: its total must be a number from 0 to 10 and equal the
+ * sum of its sections (judging e2e loop F5: totals of 11, -1, or 1.50 above
+ * the breakdown were stored and averaged). Single slips only, like the
+ * Execution floor; bulk panel writes carry totals the server recomputes.
+ */
+function validateSlipTotal(score, breakdown) {
+  const total = Number(score);
+  if (typeof score === 'boolean' || score === null || score === '' || !Number.isFinite(total) || total < 0 || total > POINT_CEILINGS.total + 1e-6) {
+    return { valid: false, error: `A slip total must be a number from 0 to ${POINT_CEILINGS.total.toFixed(2)}` };
+  }
+  if (!breakdown || typeof breakdown !== 'object') return { valid: true, error: null };
+  const sum = Number(breakdown.difficulty?.total ?? 0) + Number(breakdown.combination?.total ?? 0)
+    + Number(breakdown.execution ?? 0) + Number(breakdown.bonus ?? breakdown.originality ?? 0);
+  if (Math.abs(sum - total) > 0.005) {
+    return { valid: false, error: `The slip total ${total.toFixed(2)} does not match its marks (${sum.toFixed(2)}). Re-open the slip and submit again.` };
   }
   return { valid: true, error: null };
 }
@@ -752,6 +783,7 @@ module.exports = {
   toCompetitionTypeDisplay,
   toCompetitionTypeSlug,
   validateSlipBreakdown,
+  validateSlipTotal,
   MIN_EXECUTION,
   validateExecutionFloor,
   isApparatusAllowedForGender,

@@ -157,7 +157,10 @@ function calculateIndividualScore(judgeScores, panelSize) {
   let baseScoreApplied = false;
   let averageMarks = avgScore;
 
-  if (difference > tolerance) {
+  // In thousandths: on floats 8.4 - 8.2 is 0.2000000000000011, so a gap
+  // EQUAL to the tolerance was scored as a breach (judging e2e loop F4).
+  // Mirrors calculateAverageMarks in Web copRules.
+  if (Math.round(difference * 1000) > Math.round(tolerance * 1000)) {
     baseScoreApplied = true;
     averageMarks = (avgScore + seniorJudgeScore) / 2;
   }

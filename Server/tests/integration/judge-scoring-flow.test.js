@@ -160,6 +160,20 @@ async function createJudge({ judgeNo, judgeType, name, email }) {
   return { judge, account };
 }
 
+/**
+ * Marks that add up to `score` (difficulty 3.8 + combination 1.6, the rest in
+ * Execution and Bonus): the server refuses a total that is not its marks' sum.
+ */
+const marksFor = (score) => {
+  const bonus = score > 9.8 ? 0.2 : 0;
+  return {
+    difficulty: { aClass: 4, bClass: 6, cClass: 1, total: 3.8 },
+    combination: { checked: {}, total: 1.6 },
+    execution: Math.round((score - 5.4 - bonus) * 100) / 100,
+    bonus,
+  };
+};
+
 /** A slip as the judge UI shapes it. */
 const slip = (overrides = {}) => ({
   competition: competitionId.toString(),
@@ -178,6 +192,7 @@ const slip = (overrides = {}) => ({
     bonus: 0,
   },
   ...overrides,
+  ...('score' in overrides && !('breakdown' in overrides) ? { breakdown: marksFor(overrides.score) } : {}),
 });
 
 const post = (auth, body) =>
@@ -210,7 +225,7 @@ describe('judge scoring flow — a full panel sequence', () => {
   // slip locks Submit below that; this is the server half, so a request that
   // goes around the screen is refused too.
   test('refuses a slip with Execution below 0.10, accepts 0.10', async () => {
-    const withExecution = (execution) => slip({ breakdown: { ...slip().breakdown, execution } });
+    const withExecution = (execution) => slip({ score: Math.round((5.4 + execution) * 100) / 100, breakdown: { ...slip().breakdown, execution } });
 
     for (const execution of [0, 0.05]) {
       const res = await post(tokenFor(j1), withExecution(execution));
@@ -531,5 +546,52 @@ describe('judge scoring flow — a full panel sequence', () => {
       { arrayFilters: [{ 's.judgeRole': 'J1' }] });
     await expect(scoringService.restoreSlipEditsAsSenior(doc._id, target('Judge 1'), senior.account, await seatsOf(senior)))
       .rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  // Run-1 findings F2/F3: the Senior Judge's Final Submit re-sends every judge's
+  // total from their own screen. The server must lock what it holds instead.
+  const finalSubmit = (fields) => ({
+    teamId: teamId.toString(), gender: 'Male', ageGroup: 'Under14', competitionType: 'competition_1',
+    competitionId: competitionId.toString(), isFinalSubmit: true, judgeType: 'Senior Judge', panelSize: 3,
+    playerScores: [{
+      playerId: playerId.toString(), playerName: 'Test Performer', apparatus: 'Pole Mallakhamb',
+      judgeScores: fields, isFinalized: true, panelSize: 3,
+    }],
+  });
+
+  test('Final Submit keeps a newer judge edit (F2)', async () => {
+    expect((await post(tokenFor(j1), slip({ score: 8.4 }))).status).toBe(200);
+    expect((await post(tokenFor(j2), slip({ score: 8.2 }))).status).toBe(200);
+    expect((await post(tokenFor(senior), slip({ score: 8.0 }))).status).toBe(200);
+    expect((await post(tokenFor(j1), slip({ score: 7.9 }))).status).toBe(200); // edit after the SR's screen loaded
+
+    const res = await post(tokenFor(senior), finalSubmit({ seniorJudge: 8.0, judge1: 8.4, judge2: 8.2 }));
+    expect(res.status).toBe(200);
+    const performer = (await Score.findOne({ teamId, competition: competitionId })).playerScores[0];
+    expect(performer.isFinalized).toBe(true);
+    expect(performer.judgeScores.judge1).toBe(7.9);
+    expect(performer.finalScore).toBeCloseTo((8.0 + 7.9 + 8.2) / 3, 2);
+  });
+
+  test('Final Submit is refused while a seated judge has no mark (F3)', async () => {
+    expect((await post(tokenFor(j1), slip({ score: 8.4 }))).status).toBe(200);
+    expect((await post(tokenFor(senior), slip({ score: 8.0 }))).status).toBe(200);
+
+    const res = await post(tokenFor(senior), finalSubmit({ seniorJudge: 8.0, judge1: 8.4, judge2: 0 }));
+    expect(res.status).toBe(400);
+    const performer = (await Score.findOne({ teamId, competition: competitionId })).playerScores[0];
+    expect(performer.isFinalized).not.toBe(true);
+    expect(performer.judgeScores.judge2 || 0).toBe(0);
+  });
+
+  test('an identical re-send does not use up an edit (F6)', async () => {
+    expect((await post(tokenFor(j1), slip({ score: 8.0 }))).status).toBe(200);
+    for (let i = 0; i < 5; i += 1) {
+      expect((await post(tokenFor(j1), slip({ score: 8.0 }))).status).toBe(200);
+    }
+    for (const score of [8.1, 8.2, 8.3]) {
+      expect((await post(tokenFor(j1), slip({ score }))).status).toBe(200);
+    }
+    expect((await post(tokenFor(j1), slip({ score: 8.4 }))).status).toBe(422);
   });
 });

@@ -237,7 +237,16 @@ const JudgePanelReview = () => {
     } catch {
       // storage unavailable — the slip still loads the submitted score
     }
-    navigate(SCORING_PATH, { state: { ...activeSessionData, resumeEditing: true } });
+    // The slip on screen goes along: if the edit screen's own read fails on a
+    // weak link it opens on this, never on a blank form (judging e2e loop F1).
+    const mine = panelScores[myJudgeType];
+    navigate(SCORING_PATH, {
+      state: {
+        ...activeSessionData,
+        resumeEditing: true,
+        editFrom: mine?.breakdown ? { score: mine.score, breakdown: mine.breakdown } : null,
+      },
+    });
   };
 
   const goBackToTeam = () => {

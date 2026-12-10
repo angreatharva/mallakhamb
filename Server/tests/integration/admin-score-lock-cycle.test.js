@@ -236,7 +236,7 @@ describe('admin score lock/unlock cycle', () => {
 
   test('score → lock age group → unlock single score → re-score', async () => {
     // --- 1. A judge submits, producing the document the admin will act on. ---
-    expect((await submitSlip(judgeToken, slip({ score: 8.2 }))).status).toBe(200);
+    expect((await submitSlip(judgeToken, slip({ score: 8.2, breakdown: { ...slip().breakdown, execution: 2.8 } }))).status).toBe(200);
 
     const created = await Score.findOne({ teamId, competition: competitionId });
     expect(created).toBeTruthy();
@@ -263,7 +263,7 @@ describe('admin score lock/unlock cycle', () => {
     expect((await Score.findById(created._id)).isLocked).toBe(false);
 
     // --- 4. The reopened document accepts a correction. ---------------------
-    const corrected = await submitSlip(judgeToken, slip({ score: 9.1 }));
+    const corrected = await submitSlip(judgeToken, slip({ score: 9.1, breakdown: { ...slip().breakdown, execution: 3.7 } }));
     expect(corrected.status).toBe(200);
 
     const after = await Score.findById(created._id);

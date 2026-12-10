@@ -66,6 +66,29 @@ function pauseBeforeRetry(attempt) {
   return new Promise((resolve) => setTimeout(resolve, Math.random() * ceiling));
 }
 
+
+/**
+ * Two slip breakdowns carry the same marks. Key order and Mongo's `_id`s are
+ * ignored, so a stored slip equals the same slip sent again.
+ */
+function sameMarks(a, b) {
+  const canon = (v) => {
+    if (Array.isArray(v)) return v.map(canon);
+    if (v && typeof v === 'object' && !(v instanceof Date)) {
+      const o = typeof v.toObject === 'function' ? v.toObject() : v;
+      // Mongo drops empty objects and undefined fields on save; so does this.
+      return Object.keys(o).filter((k) => k !== '_id' && o[k] !== undefined).sort()
+        .reduce((acc, k) => {
+          const c = canon(o[k]);
+          if (!(c && typeof c === 'object' && !Array.isArray(c) && Object.keys(c).length === 0)) acc[k] = c;
+          return acc;
+        }, {});
+    }
+    return typeof v === 'number' ? Math.round(v * 1000) : v;
+  };
+  return JSON.stringify(canon(a ?? null)) === JSON.stringify(canon(b ?? null));
+}
+
 class ScoringService {
   /**
    * Create a scoring service
@@ -1606,6 +1629,18 @@ class ScoringService {
       // A panel judge's own single-slip save: resubmitting a slip already on
       // file is an "Edit My Score" and counts against SLIP_EDIT_LIMIT.
       const countSlipEdit = scoreData.countSlipEdit === true;
+      /*
+       * A Senior Judge's Final Submit locks the marks THE SERVER HOLDS
+       * (judging e2e loop F2/F3). It used to send every judge's total from the
+       * Senior Judge's phone and spread them over the stored ones, so a phone
+       * that missed a judge's edit put the old mark back, and one that had not
+       * loaded a judge's slip stored 0 for them and finalized the athlete on
+       * it. Set by the controller from the authenticated seat; admins keep
+       * writing marks directly.
+       */
+      const finalFromStored = scoreData.finalSubmitFromStored === true;
+      const PANEL_FIELDS = ['seniorJudge', 'judge1', 'judge2', 'judge3', 'judge4'];
+      const FIELD_LABEL = { seniorJudge: 'Senior Judge', judge1: 'Judge 1', judge2: 'Judge 2', judge3: 'Judge 3', judge4: 'Judge 4' };
       const timeDeductionOf = (time) => (
         time ? Number(this.calculationService.calculateTimeDeduction(time)) || 0 : 0
       );
@@ -1811,6 +1846,29 @@ class ScoringService {
               continue;
             }
 
+            if (finalFromStored) {
+              const size = Number(incomingPlayerScore.panelSize || existingPlayerScore.panelSize) || 0;
+              const stored = existingPlayerScore.judgeScores || {};
+              const missing = size >= 3
+                ? PANEL_FIELDS.slice(0, size).filter((f) => !(Number(stored[f]) > 0))
+                : ['the panel size'];
+              if (missing.length) {
+                throw new ValidationError(
+                  `Cannot Final Submit ${existingPlayerScore.playerName || 'this athlete'} yet: waiting for ${missing.map((f) => FIELD_LABEL[f] || f).join(', ')}`
+                );
+              }
+              const plain = typeof existingPlayerScore.toObject === 'function' ? existingPlayerScore.toObject() : existingPlayerScore;
+              const row = this.calculationService.calculateCompletePlayerScore({ ...plain, panelSize: size }, { panelSize: size });
+              row.finalScore = Number(Math.max(
+                0,
+                (Number(row.averageMarks) || 0) - (Number(row.deduction) || 0) - (Number(row.otherDeduction) || 0)
+              ).toFixed(3));
+              row.isFinalized = true;
+              row.finalizedAt = new Date();
+              mergedPlayerScores[existingPlayerIndex] = row;
+              continue;
+            }
+
             // Merge judgeSlips by role (upsert per judge)
             const existingSlips = Array.isArray(existingPlayerScore.judgeSlips)
               ? [...existingPlayerScore.judgeSlips]
@@ -1825,7 +1883,11 @@ class ScoringService {
                 const plain = typeof prior?.toObject === 'function' ? prior.toObject() : prior;
                 // Never taken from a payload: only this counter moves it.
                 let editCount = Number(plain.editCount) || 0;
-                if (countSlipEdit && Number(plain.total) > 0) {
+                // The SAME slip sent again (a phone retrying on a weak link, a
+                // double tap) is not an edit (judging e2e loop F6).
+                const sameSlip = Number(plain.total) === Number(slip.total)
+                  && sameMarks(plain.breakdown, slip.breakdown);
+                if (countSlipEdit && Number(plain.total) > 0 && !sameSlip) {
                   if (editCount >= SLIP_EDIT_LIMIT) {
                     throw new BusinessRuleError(
                       `You have used all ${SLIP_EDIT_LIMIT} edits for ${existingPlayerScore.playerName || 'this athlete'}. Ask the admin to restore your edits.`,
@@ -1897,6 +1959,9 @@ class ScoringService {
                 - (Number(merged.otherDeduction) || 0)
             ).toFixed(3));
           } else {
+            if (finalFromStored) {
+              throw new ValidationError(`Cannot Final Submit ${incomingPlayerScore.playerName || 'this athlete'} yet: no judge's slip is stored`);
+            }
             // New player score
             if (scoreData.panelSize && !incomingPlayerScore.panelSize) {
               incomingPlayerScore.panelSize = scoreData.panelSize;

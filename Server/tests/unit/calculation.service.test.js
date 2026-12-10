@@ -67,6 +67,19 @@ describe('CalculationService — COP aggregation', () => {
       expect(result.averageMarks).toBeCloseTo(8.00, 3);
     });
 
+    it('a float gap equal to the tolerance stays within it (8.40 - 8.20)', () => {
+      // 8.4 - 8.2 is 0.2000000000000011 in floats; COP applies the base only
+      // when the gap EXCEEDS the tolerance (run-1 finding F4).
+      const result = calculateIndividualScore({
+        playerId: 'p6',
+        playerName: 'Float Boundary',
+        seniorJudge: 8.20, judge1: 8.30, judge2: 8.40, judge3: 8.40, judge4: 8.50
+      });
+      expect(result.executionAverage).toBeCloseTo(8.40, 3);
+      expect(result.baseScoreApplied).toBe(false);
+      expect(result.averageMarks).toBeCloseTo(8.40, 3);
+    });
+
     it('difference just over tolerance triggers base score', () => {
       // execAvg 8.00 (tier 0.20), chief 8.30 -> diff 0.30 > 0.20 -> base.
       const result = calculateIndividualScore({
@@ -355,5 +368,34 @@ describe('time deduction — short of 60 s as well as over 90 s', () => {
     expect(service.calculateTimeDeduction('0:57')).toBe(0.20);
     expect(service.calculateTimeDeduction(95)).toBe(0.30);
     expect(service.calculateTimeDeduction(70)).toBe(0);
+  });
+});
+
+describe('judge slip checks (F5)', () => {
+  const { validateSlipTotal, validateSlipBreakdown } = require('../../src/config/cop-rules');
+  const marks = {
+    difficulty: { aClass: 4, bClass: 6, cClass: 1, total: 3.8 },
+    combination: { checked: {}, total: 1.6 },
+    execution: 3.1,
+    bonus: 0,
+  };
+
+  it('accepts a total equal to its sections, in 0-10', () => {
+    expect(validateSlipTotal(8.5, marks).valid).toBe(true);
+    expect(validateSlipTotal('8.50', marks).valid).toBe(true);
+  });
+
+  it('refuses a total that does not match its sections or is out of range', () => {
+    expect(validateSlipTotal(10, marks).valid).toBe(false);
+    for (const bad of [11, -1, null, '', 'abc', true, NaN]) {
+      expect(validateSlipTotal(bad, marks).valid).toBe(false);
+    }
+  });
+
+  it('refuses negative sections and negative or fractional counts', () => {
+    expect(validateSlipBreakdown({ ...marks, execution: -0.5 }).valid).toBe(false);
+    expect(validateSlipBreakdown({ ...marks, difficulty: { ...marks.difficulty, aClass: -2 } }).valid).toBe(false);
+    expect(validateSlipBreakdown({ ...marks, difficulty: { ...marks.difficulty, bClass: 1.5 } }).valid).toBe(false);
+    expect(validateSlipBreakdown(marks).valid).toBe(true);
   });
 });

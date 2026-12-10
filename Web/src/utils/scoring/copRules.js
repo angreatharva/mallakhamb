@@ -390,7 +390,9 @@ export function calculateAverageMarks(playerScores, panelSize) {
   }
 
   const difference = Math.abs(executionAverage - seniorJudge);
-  if (difference <= tolerance) {
+  // In thousandths, like the server (calculation.util): on floats a gap EQUAL
+  // to the tolerance (8.4 vs 8.2 at 0.20) read as a breach (judging e2e loop F4).
+  if (Math.round(difference * 1000) <= Math.round(tolerance * 1000)) {
     return {
       average: parseFloat(executionAverage.toFixed(2)),
       baseScoreApplied: false,

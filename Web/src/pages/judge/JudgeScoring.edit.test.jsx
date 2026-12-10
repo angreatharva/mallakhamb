@@ -10,10 +10,11 @@ import { render, screen, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const feed = vi.hoisted(() => ({ push: null }));
+const loc = vi.hoisted(() => ({ state: { resumeEditing: true } }));
 
 vi.mock('react-router-dom', () => ({
   useNavigate: () => vi.fn(),
-  useLocation: () => ({ state: { resumeEditing: true }, pathname: '/judge/scoring' }),
+  useLocation: () => ({ state: loc.state, pathname: '/judge/scoring' }),
 }));
 vi.mock('@/utils/auth/secureStorage', () => ({
   secureStorage: { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() },
@@ -38,11 +39,13 @@ vi.mock('./useJudgePanelData', async () => {
     }),
     useJudgeInfo: () => ({ judgeType: 'Judge 1', gender: 'Male', ageGroup: 'Under14' }),
     useJudgePanelData: () => {
-      const [state, setState] = useState({ panelScores: {}, loaded: false });
-      feed.push = setState;
+      const [state, setState] = useState({ panelScores: {}, loaded: false, loadFailed: false });
+      feed.push = (next) => setState({ loadFailed: false, ...next });
       return {
         panelScores: state.panelScores,
         loaded: state.loaded,
+        loadFailed: state.loadFailed,
+        refetchScores: vi.fn(),
         setPanelScores: vi.fn(),
         finalized: false,
         socket: null,
@@ -76,7 +79,7 @@ const submittedSlip = (execution) => ({
 });
 
 describe('JudgeScoring — re-editing a submitted slip', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => { localStorage.clear(); loc.state = { resumeEditing: true }; });
 
   it('holds the sheet until the submitted slip arrives, then opens on it', async () => {
     render(<JudgeScoring />);
@@ -118,5 +121,22 @@ describe('JudgeScoring — re-editing a submitted slip', () => {
     render(<JudgeScoring />);
     await act(async () => feed.push({ panelScores: {}, loaded: true }));
     expect(loading()).not.toBeInTheDocument();
+  });
+
+  // Judging e2e loop F1: on a weak link the read failed, the slip opened
+  // blank, and re-submitting one changed mark wiped the rest (8.30 -> 3.30).
+  it('never opens a blank slip when the read of the submitted slip FAILED', async () => {
+    render(<JudgeScoring />);
+    await act(async () => feed.push({ panelScores: {}, loaded: true, loadFailed: true }));
+    expect(screen.getByText(/Could not load your submitted score/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry now' })).toBeInTheDocument();
+  });
+
+  it('opens on the slip Panel Review had on screen when the read failed', async () => {
+    loc.state = { resumeEditing: true, editFrom: submittedSlip(3.1)['Judge 1'] };
+    render(<JudgeScoring />);
+    await act(async () => feed.push({ panelScores: {}, loaded: true, loadFailed: true }));
+    expect(loading()).not.toBeInTheDocument();
+    expect(executionField()).toHaveValue('3.10');
   });
 });

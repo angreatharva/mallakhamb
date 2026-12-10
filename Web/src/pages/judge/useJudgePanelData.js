@@ -298,6 +298,9 @@ export function useJudgePanelData({ judgeInfo, session, refreshMs = 0 }) {
   const [scoreId, setScoreId] = useState(null);
   // True once the first read of the stored slips has settled, found or not.
   const [loaded, setLoaded] = useState(false);
+  // True while the last read FAILED (weak network): "settled" is then not
+  // "nothing of mine stored", and Edit My Score must not open a blank slip.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [socket, setSocket] = useState(null);
   const [isConnected, setIsConnected] = useState(false);
   const joinedRoomRef = useRef(null);
@@ -383,6 +386,7 @@ export function useJudgePanelData({ judgeInfo, session, refreshMs = 0 }) {
         teamId: String(selectedTeam._id || selectedTeam.id),
       });
 
+      setLoadFailed(false);
       const teams = res.data?.data || [];
       if (!Array.isArray(teams) || teams.length === 0) return;
 
@@ -476,6 +480,7 @@ export function useJudgePanelData({ judgeInfo, session, refreshMs = 0 }) {
         toast.error('Your session expired — panel data could not be loaded. Please sign in again.');
       }
       logger.warn('Could not load existing player scores:', err);
+      setLoadFailed(true);
     } finally {
       setLoaded(true);
     }
@@ -664,6 +669,7 @@ export function useJudgePanelData({ judgeInfo, session, refreshMs = 0 }) {
     refetchScores: fetchExistingScores,
     scoreId,
     loaded,
+    loadFailed,
     panelScoresCount,
     effectivePanelSize,
     orderedPanelEntries,
