@@ -204,6 +204,20 @@ async function createJudge({ judgeNo, judgeType, name, email }) {
   return { judge, account };
 }
 
+/**
+ * Marks that add up to `score` (difficulty 3.8 + combination 1.6, the rest in
+ * Execution and Bonus): the server refuses a total that is not its marks' sum.
+ */
+const marksFor = (score) => {
+  const bonus = score > 9.8 ? 0.2 : 0;
+  return {
+    difficulty: { aClass: 4, bClass: 6, cClass: 1, total: 3.8 },
+    combination: { checked: {}, total: 1.6 },
+    execution: Math.round((score - 5.4 - bonus) * 100) / 100,
+    bonus,
+  };
+};
+
 /** A valid score submission body, exactly as the judge UI shapes it. */
 const slip = (overrides = {}) => ({
   competition: competitionId.toString(),
@@ -223,6 +237,7 @@ const slip = (overrides = {}) => ({
     bonus: 0,
   },
   ...overrides,
+  ...('score' in overrides && !('breakdown' in overrides) ? { breakdown: marksFor(overrides.score) } : {}),
 });
 
 beforeEach(() => {
