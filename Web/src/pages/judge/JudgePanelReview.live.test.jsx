@@ -10,7 +10,7 @@
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-const feed = vi.hoisted(() => ({ push: null }));
+const feed = vi.hoisted(() => ({ push: null, me: 'Senior Judge' }));
 const api = vi.hoisted(() => ({ saveScore: null, restoreJudgeEdits: null }));
 
 vi.mock('react-router-dom', () => ({
@@ -46,7 +46,7 @@ vi.mock('./useJudgePanelData', async () => {
       selectedGender: 'Male',
       selectedAgeGroup: 'Under14',
     }),
-    useJudgeInfo: () => ({ name: 'Chief', judgeType: 'Senior Judge', competition: 'c1' }),
+    useJudgeInfo: () => ({ name: 'Chief', judgeType: feed.me, competition: 'c1' }),
     useJudgePanelData: () => {
       const [state, setState] = useState({ panelScores: {}, size: 3 });
       feed.push = setState;
@@ -61,12 +61,12 @@ vi.mock('./useJudgePanelData', async () => {
         socket: null,
         isConnected: true,
         // The seat the panel hook resolves (bug fix 2026-11-08).
-        mySeat: { judgeType: 'Senior Judge', gender: 'Male', ageGroup: 'Under14' }, myJudgeType: 'Senior Judge', seatReady: true,
+        mySeat: { judgeType: feed.me, gender: 'Male', ageGroup: 'Under14' }, myJudgeType: feed.me, seatReady: true,
         panelScoresCount: count,
         effectivePanelSize: size,
         orderedPanelEntries: SEATS.filter((jt) => panelScores[jt]).map((jt) => [jt, panelScores[jt]]),
         allPanelSubmitted: count >= size,
-        isSeniorJudge: true,
+        isSeniorJudge: feed.me === 'Senior Judge',
         scoreId: 's1',
         refetchScores: vi.fn(),
       };
@@ -234,5 +234,92 @@ describe('Panel Review — Senior Judge unlocks used-up edits (user rule 2026-11
     expect(screen.getByRole('dialog')).toHaveTextContent('2 edits back');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Unlock' })); });
     expect(api.restoreJudgeEdits).toHaveBeenCalledWith('s1', 'p1', { apparatus: 'Pole Mallakhamb', judgeType: 'Senior Judge' });
+  });
+});
+
+// User rule 2026-12-12: an Originality award is shown to the other side of the
+// panel first — before the mismatch and tolerance popups — and never blocks.
+describe('Panel Review — Originality popup', () => {
+  const withBonus = (entry) => ({ ...entry, breakdown: { ...entry.breakdown, bonus: 0.2 } });
+  const originalityPopup = () => screen.queryByText('Originality Awarded');
+  const dismiss = () => fireEvent.click(screen.getAllByRole('button', { name: /^Understood/ })[0]);
+  beforeEach(() => {
+    window.scrollTo = vi.fn();
+    feed.me = 'Senior Judge';
+  });
+
+  it('Senior Judge: a panel judge\'s award pops up with no mismatch, and Final Submit stays open', () => {
+    render(<JudgePanelReview />);
+    push({
+      'Senior Judge': slip('Senior Judge', 2.4, 1.6, 8),
+      'Judge 1': slip('Judge 1', 2.4, 1.6, 8),
+      'Judge 2': withBonus(slip('Judge 2', 2.4, 1.6, 8.2)),
+    });
+    expect(originalityPopup()).not.toBeNull();
+    expect(screen.getByTestId('originality-award-Judge 2')).toHaveTextContent('J2: +0.20');
+    dismiss();
+    expect(originalityPopup()).toBeNull();
+    expect(screen.getByText(/Originality considered — J2 \+0\.20/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Final Submit' })).toBeEnabled();
+    // The strip re-opens it.
+    fireEvent.click(screen.getByText(/Originality considered/));
+    expect(originalityPopup()).not.toBeNull();
+  });
+
+  it('Senior Judge: their own award alone shows nothing', () => {
+    render(<JudgePanelReview />);
+    push({
+      'Senior Judge': withBonus(slip('Senior Judge', 2.4, 1.6, 8.2)),
+      'Judge 1': slip('Judge 1', 2.4, 1.6, 8),
+    });
+    expect(originalityPopup()).toBeNull();
+    expect(screen.queryByText(/Originality considered/)).toBeNull();
+  });
+
+  it('comes before the mismatch popup', () => {
+    render(<JudgePanelReview />);
+    push({
+      'Senior Judge': slip('Senior Judge', 2.4, 1.6, 8),
+      'Judge 1': withBonus(slip('Judge 1', 2.4, 1.6, 8.2)),
+      'Judge 2': slip('Judge 2', 3.2, 1.6, 8.8),
+    });
+    expect(originalityPopup()).not.toBeNull();
+    expect(mismatchPopup()).toBeNull();
+    dismiss();
+    expect(mismatchPopup()).not.toBeNull();
+  });
+
+  it('comes before the tolerance popup', () => {
+    render(<JudgePanelReview />);
+    push({
+      'Senior Judge': slip('Senior Judge', 3.8, 1.6, 9.4),
+      'Judge 1': withBonus(slip('Judge 1', 3.8, 1.6, 8.4)),
+      'Judge 2': slip('Judge 2', 3.8, 1.6, 8.4),
+      'Judge 3': slip('Judge 3', 3.8, 1.6, 8.4),
+      'Judge 4': slip('Judge 4', 3.8, 1.6, 8.4),
+    }, 5);
+    expect(originalityPopup()).not.toBeNull();
+    expect(tolerancePopup()).toBeNull();
+    dismiss();
+    expect(tolerancePopup()).not.toBeNull();
+  });
+
+  it('panel judge: the Senior Judge\'s award pops up; another judge\'s does not', () => {
+    feed.me = 'Judge 1';
+    render(<JudgePanelReview />);
+    push({
+      'Senior Judge': slip('Senior Judge', 2.4, 1.6, 8),
+      'Judge 1': slip('Judge 1', 2.4, 1.6, 8),
+      'Judge 2': withBonus(slip('Judge 2', 2.4, 1.6, 8.2)),
+    });
+    expect(originalityPopup()).toBeNull();
+    push({
+      'Senior Judge': withBonus(slip('Senior Judge', 2.4, 1.6, 8.2)),
+      'Judge 1': slip('Judge 1', 2.4, 1.6, 8),
+      'Judge 2': withBonus(slip('Judge 2', 2.4, 1.6, 8.2)),
+    });
+    expect(originalityPopup()).not.toBeNull();
+    expect(screen.getByTestId('originality-award-Senior Judge')).toBeInTheDocument();
+    expect(screen.queryByTestId('originality-award-Judge 2')).toBeNull();
   });
 });

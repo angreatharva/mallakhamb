@@ -668,6 +668,105 @@ export const ToleranceModal = ({ isOpen, onClose, panelMismatch, panelScores, is
   );
 };
 
+// ─── Originality ──────────────────────────────────────────────────────────────
+//
+// User rule 2026-12-12: when a judge awards the Originality bonus, the other
+// side of the panel is told before any mismatch / tolerance alert — the Senior
+// Judge about any panel judge's award, a panel judge about the Senior Judge's,
+// the Scorer about every award. Information only: it never blocks a submit.
+
+/** The seats in `seats` whose slip carries the Originality bonus, in panel order. */
+export const originalityAwards = (panelScores, seats = PANEL_TYPES) => PANEL_TYPES
+  .filter((jt) => seats.includes(jt))
+  .filter((jt) => Number(panelScores?.[jt]?.breakdown?.bonus ?? panelScores?.[jt]?.breakdown?.originality ?? 0) > 0)
+  .map((jt) => ({ judgeType: jt, value: Number(panelScores[jt].breakdown.bonus ?? panelScores[jt].breakdown.originality) }));
+
+/** "J2 · Rajesh Amrale" — the seat short name plus the judge's name when known. */
+export const seatLabel = (jt, judgeNameMap) => `${jt === 'Senior Judge' ? 'SR' : jt.replace('Judge ', 'J')}${judgeNameMap?.[jt] ? ` · ${judgeNameMap[jt]}` : ''}`;
+
+// Same frame as MismatchModal (user: "same styling as the mismatch pop up").
+export const OriginalityModal = ({ isOpen, onClose, awards, isSeniorJudge, judgeNameMap, viewer, athleteName }) => {
+  if (!isOpen) return null;
+  const isScorer = viewer === 'scorer';
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <div className="modal-overlay z-[9998]" style={{ background: 'var(--scrim)', backdropFilter: 'blur(8px)' }} onClick={onClose}>
+          <BodyScrollLock />
+          <div role="dialog" aria-label="Originality Awarded" className="w-full max-w-lg rounded-2xl border overflow-hidden modal-panel" style={{ background: 'rgb(var(--surface))', borderColor: 'rgb(var(--danger-fg) / 0.4)' }} onClick={e => e.stopPropagation()}>
+            <div
+              className="flex items-center justify-between px-5 py-4 border-b"
+              style={{ background: 'rgb(var(--danger-fg) / 0.08)', borderColor: 'rgb(var(--danger-fg) / 0.2)' }}
+            >
+              <div className="flex items-center gap-3">
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                  style={{ background: 'rgb(var(--danger-fg) / 0.15)', border: '1px solid rgb(var(--danger-fg) / 0.3)' }}
+                >
+                  <AlertTriangle className="w-5 h-5 text-danger-fg"/>
+                </div>
+                <div>
+                  <p className="text-ink font-black text-base">Originality Awarded</p>
+                  <p className="text-xs mt-0.5 text-fg-muted">
+                    {isScorer
+                      ? `Originality bonus${athleteName ? ` — ${athleteName}` : ''}`
+                      : isSeniorJudge ? 'A panel judge awarded the Originality bonus' : 'The Senior Judge awarded the Originality bonus'}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={onClose}
+                aria-label="Close"
+                className="w-8 h-8 tap-safe rounded-lg flex items-center justify-center hover:bg-ink/5 transition-colors text-fg-muted"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3 max-h-[65vh] overflow-y-auto">
+              <div
+                className="rounded-xl border p-4"
+                style={{ background: 'rgb(var(--danger-fg) / 0.07)', borderColor: 'rgb(var(--danger-fg) / 0.25)' }}
+              >
+                <p className="text-sm font-bold text-ink mb-1">⭐ Originality considered</p>
+                <p className="text-xs text-fg-muted">
+                  {awards.length === 1 ? 'This judge has' : 'These judges have'} considered originality and added the bonus to their score.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {awards.map(({ judgeType, value }) => (
+                    <span key={judgeType} className="text-xs px-2 py-1 rounded-lg"
+                      style={{ background: 'rgb(var(--danger-fg) / 0.15)', color: FG.danger }}
+                      data-testid={`originality-award-${judgeType}`}>
+                      {seatLabel(judgeType, judgeNameMap)}: +{value.toFixed(2)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div
+                className="rounded-xl border p-3 text-xs"
+                style={{ background: 'rgb(var(--ink) / 0.03)', borderColor: 'rgb(var(--ink) / 0.08)', color: 'var(--fg-muted)' }}
+              >
+                {isScorer
+                  ? 'The bonus is already inside these judges\' totals on the sheet.'
+                  : isSeniorJudge
+                  ? 'Check the award against the routine before Final Submit. It does not block Final Submit.'
+                  : 'The Senior Judge\'s slip is the reference. Check whether your slip should include the Originality bonus too.'}
+              </div>
+            </div>
+
+            <div className="px-5 py-4 border-t border-line">
+              <button type="button" onClick={onClose} className="w-full py-3 rounded-xl font-bold text-sm text-ink" style={{ background: 'rgb(var(--accent))' }}>
+                Understood — Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </AnimatePresence>
+  );
+};
+
 // ─── SR Judge Edit Modal ───────────────────────────────────────────────────────
 
 export const SrEditModal = ({ isOpen, onClose, onSave, editTarget, combinationChecklist, selectedApparatus, POINT_CEILINGS, resolveDifficultyValue, getDifficultyRequirement, computeCombinationTotal, selectedCompetitionType }) => {
@@ -903,6 +1002,16 @@ ToleranceModal.propTypes = {
   isSeniorJudge: PropTypes.bool,
   myJudgeType: PropTypes.string,
   judgeNameMap: PropTypes.objectOf(PropTypes.string),
+};
+
+OriginalityModal.propTypes = {
+  isOpen: PropTypes.bool,
+  onClose: PropTypes.func.isRequired,
+  awards: PropTypes.arrayOf(PropTypes.shape({ judgeType: PropTypes.string, value: PropTypes.number })).isRequired,
+  isSeniorJudge: PropTypes.bool,
+  judgeNameMap: PropTypes.objectOf(PropTypes.string),
+  viewer: PropTypes.string,
+  athleteName: PropTypes.string,
 };
 
 SrEditModal.propTypes = {

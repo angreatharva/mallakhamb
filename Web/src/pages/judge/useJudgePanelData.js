@@ -44,7 +44,8 @@ function isAuthFailure(err) {
  * unknown, so callers don't render zeros as if they were judged values.
  */
 export function slipToBreakdown(slip) {
-  if (slip.breakdown) return slip.breakdown;
+  // bonusScore is the stored truth (a Super Admin correction changes it, not the breakdown).
+  if (slip.breakdown) return slip.bonusScore == null ? slip.breakdown : { ...slip.breakdown, bonus: Number(slip.bonusScore) || 0 };
   return {
     difficulty: { aClass: 0, bClass: 0, cClass: 0, total: Number(slip.difficultyScore) || 0 },
     combination: { checked: {}, total: Number(slip.combinationScore) || 0 },

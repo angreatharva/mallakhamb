@@ -446,3 +446,44 @@ describe('Scorer sheet — tolerance popup', () => {
     expect(screen.queryByText('Tolerance Limit Exceeded')).not.toBeInTheDocument();
   });
 });
+
+describe('Scorer sheet — Originality popup (user rule 2026-12-12)', () => {
+  beforeEach(() => {
+    h.state.judge = { name: 'Asha Patil', ...seat('Scorer'), allAssignments: [seat('Scorer')] };
+    h.state.location = { ...SESSION, isScorer: true };
+    // A 4-judge panel: tolerance applies (COP §3.4 is 4- and 5-judge only).
+    h.state.judges = [
+      { _id: 's1', judgeType: 'Senior Judge', name: 'Ravi Gaikwad', apparatus: 'Rope Mallakhamb' },
+      { _id: 's2', judgeType: 'Judge 1', name: 'Yatin Nachre', apparatus: 'Rope Mallakhamb' },
+      { _id: 's3', judgeType: 'Judge 2', name: 'Swapnil Chaugole', apparatus: 'Rope Mallakhamb' },
+      { _id: 's4', judgeType: 'Judge 3', name: 'Laxman Shinde', apparatus: 'Rope Mallakhamb' },
+    ];
+  });
+
+  const mark = (judgeType, score, bonus = 0) => act(() => h.socket.fire('score_updated', {
+    playerId: 'p1', apparatus: 'Rope Mallakhamb', judgeType, score,
+    breakdown: { difficulty: { total: 3.8 }, combination: { total: 1.6 }, execution: 0, bonus },
+  }));
+
+  it('names the athlete and every judge who gave it, before the tolerance popup', async () => {
+    render(<ScorerScoring />);
+    await screen.findByText('Riya Mane');
+    mark('Senior Judge', 9.6, 0.2);
+    expect(await screen.findByText('Originality Awarded')).toBeInTheDocument();
+    expect(screen.getByText('Originality bonus — Riya Mane')).toBeInTheDocument();
+    expect(screen.getByTestId('originality-award-Senior Judge')).toHaveTextContent('SR · Ravi Gaikwad: +0.20');
+
+    // The panel then breaches tolerance: Originality stays first.
+    mark('Judge 1', 8.4);
+    mark('Judge 2', 8.4);
+    mark('Judge 3', 8.4);
+    expect(screen.queryByText('Tolerance Limit Exceeded')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Understood — Dismiss' }));
+    expect(await screen.findByText('Tolerance Limit Exceeded')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Understood — Dismiss' }));
+
+    // Its strip stays above the sheet and re-opens it.
+    fireEvent.click(screen.getByRole('button', { name: /Originality considered — Riya Mane/ }));
+    expect(screen.getByText('Originality Awarded')).toBeInTheDocument();
+  });
+});

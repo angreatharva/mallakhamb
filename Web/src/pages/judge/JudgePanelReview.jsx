@@ -29,7 +29,7 @@ import {
   calculateAverageMarks,
   panelScoresToJudgeFields,
 } from '@/utils/scoring/copRules';
-import { J, JudgeAmbience, MismatchModal, ToleranceModal, SCORING_PATH, SLIP_EDIT_LIMIT, SHOWN_EDIT_LIMIT, ACTIVE_SESSION_KEY, PANEL_TYPES, playerIdOf, normalizeBreakdown, scoringCacheKey, JudgeHeader, ScoringFor } from './judgeShared';
+import { J, JudgeAmbience, MismatchModal, ToleranceModal, OriginalityModal, originalityAwards, seatLabel, SCORING_PATH, SLIP_EDIT_LIMIT, SHOWN_EDIT_LIMIT, ACTIVE_SESSION_KEY, PANEL_TYPES, playerIdOf, normalizeBreakdown, scoringCacheKey, JudgeHeader, ScoringFor } from './judgeShared';
 import { useJudgeSession, useJudgeInfo, useJudgePanelData } from './useJudgePanelData';
 
 const JudgePanelReview = () => {
@@ -87,6 +87,8 @@ const JudgePanelReview = () => {
   const [mismatchDismissed, setMismatchDismissed] = useState(false);
   const [showToleranceModal, setShowToleranceModal] = useState(false);
   const [toleranceDismissed, setToleranceDismissed] = useState(false);
+  const [showOriginalityModal, setShowOriginalityModal] = useState(false);
+  const [originalityDismissed, setOriginalityDismissed] = useState(false);
   const [unlockingSeat, setUnlockingSeat] = useState(null);
   // The seat the themed confirm dialog is asking about (null = closed).
   const [confirmSeat, setConfirmSeat] = useState(null);
@@ -151,6 +153,13 @@ const JudgePanelReview = () => {
   const isToleranceJudge = panelMismatch.toleranceOffJudges.includes(myJudgeType);
   const shouldSeeTolerance = panelMismatch.hasToleranceBreach && (isSeniorJudge || isToleranceJudge);
 
+  // Originality (user rule 2026-12-12): the Senior Judge hears about any panel
+  // judge's award, a panel judge about the Senior Judge's. Shown before the
+  // mismatch and tolerance alerts, even with neither; never blocks Final Submit.
+  const awards = originalityAwards(panelScores, isSeniorJudge ? PANEL_TYPES.filter((jt) => jt !== 'Senior Judge') : ['Senior Judge']);
+  const shouldSeeOriginality = awards.length > 0;
+  const originalityKey = awards.map((a) => `${a.judgeType}:${a.value}`).join('|');
+
   /*
    * Fingerprints of what each alert is ABOUT, so the dialogs follow the live
    * panel feed instead of only the first read:
@@ -190,11 +199,23 @@ const JudgePanelReview = () => {
     else setToleranceDismissed(false);
   }, [toleranceKey]);
 
-  // Surface mismatches as soon as the panel data lands
+  useEffect(() => {
+    if (!originalityKey) setShowOriginalityModal(false);
+    else setOriginalityDismissed(false);
+  }, [originalityKey]);
+
+  // First in the queue; an alert already open is not covered over.
+  useEffect(() => {
+    if (originalityDismissed || showMismatchModal || showToleranceModal) return;
+    if (shouldSeeOriginality) setShowOriginalityModal(true);
+  }, [shouldSeeOriginality, originalityDismissed, showMismatchModal, showToleranceModal]);
+
+  // Surface mismatches as soon as the panel data lands — after Originality.
   useEffect(() => {
     if (mismatchDismissed) return;
+    if (shouldSeeOriginality && !originalityDismissed) return;
     if (shouldSeeMismatch) setShowMismatchModal(true);
-  }, [shouldSeeMismatch, mismatchDismissed]);
+  }, [shouldSeeMismatch, mismatchDismissed, shouldSeeOriginality, originalityDismissed]);
 
   // The tolerance alert queues behind the mismatch one: when a panel trips both
   // (which is common — judges who disagree about the routine also disagree
@@ -205,9 +226,10 @@ const JudgePanelReview = () => {
   // not landed yet when this one reads it, and both dialogs would open at once.
   useEffect(() => {
     if (toleranceDismissed) return;
+    if (shouldSeeOriginality && !originalityDismissed) return;
     if (shouldSeeMismatch && !mismatchDismissed) return;
     if (shouldSeeTolerance) setShowToleranceModal(true);
-  }, [shouldSeeTolerance, toleranceDismissed, shouldSeeMismatch, mismatchDismissed]);
+  }, [shouldSeeTolerance, toleranceDismissed, shouldSeeMismatch, mismatchDismissed, shouldSeeOriginality, originalityDismissed]);
 
   // Once the Senior Judge finalizes, every judge on this page — not just the
   // one who clicked Final Submit — should bounce back to the team roster.
@@ -460,6 +482,19 @@ const JudgePanelReview = () => {
             </div>
           </div>
 
+          {/* Originality — summary strip, first like its popup. Information only. */}
+          {shouldSeeOriginality && (
+            <button type="button" onClick={() => { setOriginalityDismissed(false); setShowOriginalityModal(true); }} className="w-full flex items-center justify-between gap-3 p-3.5 rounded-xl border text-left" style={{ background: 'rgb(var(--danger-fg) / 0.08)', borderColor: 'rgb(var(--danger-fg) / 0.3)' }}>
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 flex-shrink-0 text-danger-fg"/>
+                <span className="text-sm font-bold text-ink">
+                  Originality considered — {awards.map((a) => `${seatLabel(a.judgeType, judgeNameMap)} +${a.value.toFixed(2)}`).join(', ')}
+                </span>
+              </div>
+              <span className="text-xs font-bold px-2 py-1 rounded-lg flex-shrink-0" style={{ background: 'rgb(var(--danger-fg) / 0.15)', color: FG.danger }}>View Details</span>
+            </button>
+          )}
+
           {/* Panel mismatch — inline summary strip (mismatch modal is the primary alert).
               Shown to the same people as the modal: the Senior Judge and the judges
               whose slips differ from theirs. */}
@@ -694,6 +729,13 @@ const JudgePanelReview = () => {
         </p>
       </ConfirmDialog>
 
+      <OriginalityModal
+        isOpen={showOriginalityModal && shouldSeeOriginality}
+        onClose={() => { setShowOriginalityModal(false); setOriginalityDismissed(true); }}
+        awards={awards}
+        isSeniorJudge={isSeniorJudge}
+        judgeNameMap={judgeNameMap}
+      />
       <MismatchModal
         isOpen={showMismatchModal && shouldSeeMismatch}
         onClose={() => { setShowMismatchModal(false); setMismatchDismissed(true); }}
