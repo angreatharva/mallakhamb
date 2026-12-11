@@ -47,6 +47,12 @@ const getPublicTeamChampionship = () => [
   query('ageGroup').matches(CATEGORY_AGE_GROUP_PATTERN).withMessage('A valid ageGroup is required'),
 ];
 
+/** The overall standing covers every age group, so only the gender is required. */
+const getPublicOverallTeamChampionship = () => [
+  objectId('competitionId', 'query'),
+  query('gender').isIn(GENDERS).withMessage(`gender must be one of: ${GENDERS.join(', ')}`),
+];
+
 const getPublicTeams = () => [
   objectId('competitionId', 'query', { isOptional: true }),
 ];
@@ -54,5 +60,6 @@ const getPublicTeams = () => [
 module.exports = {
   getPublicScores,
   getPublicTeamChampionship,
+  getPublicOverallTeamChampionship,
   getPublicTeams,
 };

@@ -66,6 +66,17 @@ function createPublicController(container) {
     }),
 
     /**
+     * @route GET /api/public/overall-team-championship
+     *
+     * One gender's Overall Team Championship across every age group.
+     */
+    getPublicOverallTeamChampionship: asyncHandler(async (req, res) => {
+      const { competitionId, gender } = req.query;
+      const standing = await publicService.getPublicOverallTeamChampionship(competitionId, { gender });
+      res.json({ success: true, data: standing });
+    }),
+
+    /**
      * @route GET /api/public/cop-rules
      *
      * Serves the COP Nov 2022 constants so the client can stop maintaining a

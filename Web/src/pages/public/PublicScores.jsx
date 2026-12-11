@@ -10,6 +10,7 @@ import PlayerRankingBoard, { SkeletonRow } from '@/components/scores/PlayerRanki
 import ScoreCategoryFilters from '@/components/scores/ScoreCategoryFilters';
 import { rowsFromPublicScores, filterRows } from '@/components/scores/scoreRows';
 import TeamChampionshipBoard from '@/components/scores/TeamChampionshipBoard';
+import OverallTeamChampionshipBoard from '@/components/scores/OverallTeamChampionshipBoard';
 import { offeredApparatus } from '@/utils/scoring/apparatus';
 import AppearanceMenu from '@/components/layout/AppearanceMenu';
 import { Wordmark } from '@/components/brand/Brand';
@@ -25,6 +26,8 @@ const COMPETITION_TYPE_LABELS = {
 const VIEWS = [
   { id: 'players', label: 'Player Scores' },
   { id: 'team', label: 'Team Championship' },
+  // One gender across every age group; complete teams first (user rule 2026-12-12).
+  { id: 'overall', label: 'Overall Team Championship' },
   // Who moved from Competition I into the Competition II / III finals.
   { id: 'finals', label: 'Finals' },
 ];
@@ -109,6 +112,53 @@ const TeamChampionshipSection = ({ filtersSet, runsTeamChampionship, loading, st
   );
 };
 
+// ─── Overall Team Championship view ─────────────────────────────────────────
+const OverallTeamChampionshipSection = ({ filtersSet, runsTeamChampionship, loading, standing, caption, competition }) => {
+  if (!filtersSet) {
+    return (
+      <EmptyState tag="Select Filters to View Overall Team Championship" className="ui-fade-in">
+        Pick a competition and gender (Boys or Girls). Teams that fill every age group and
+        apparatus rank first.
+      </EmptyState>
+    );
+  }
+  if (!runsTeamChampionship) {
+    return (
+      <EmptyState tag="No Team Championship" className="ui-fade-in">
+        This competition does not run Competition I — Team Championship.
+      </EmptyState>
+    );
+  }
+  if (loading) {
+    return <div className="space-y-3">{[...Array(4)].map((_, i) => <SkeletonRow key={i} />)}</div>;
+  }
+  if (!standing?.teams?.length) {
+    return (
+      <EmptyState tag="No Team Scores Yet" className="ui-fade-in">
+        Team totals appear once Competition I scores are published.
+      </EmptyState>
+    );
+  }
+  return (
+    <div className="space-y-4">
+      <Caption>{caption} · {COMPETITION_TYPE_LABELS.competition_1}</Caption>
+      <p className="type-body text-fg-muted m-0 px-1">
+        Every age group × apparatus counts its best {standing.teams[0].countedPerApparatus}.
+        A team with that many scores in every one is complete and ranks above every short team.
+      </p>
+      <OverallTeamChampionshipBoard teams={standing.teams} provisional={standing.provisional} competition={competition} />
+    </div>
+  );
+};
+OverallTeamChampionshipSection.propTypes = {
+  filtersSet: PropTypes.bool,
+  runsTeamChampionship: PropTypes.bool,
+  loading: PropTypes.bool,
+  standing: PropTypes.object,
+  caption: PropTypes.string,
+  competition: PropTypes.object,
+};
+
 // ─── Main component ───────────────────────────────────────────────────────────
 const PublicScores = () => {
   const [competitions, setCompetitions] = useState([]);
@@ -125,6 +175,8 @@ const PublicScores = () => {
   const [view, setView] = useState('players');
   const [teamStandings, setTeamStandings] = useState([]);
   const [teamLoading, setTeamLoading] = useState(false);
+  const [overallStanding, setOverallStanding] = useState(null);
+  const [overallLoading, setOverallLoading] = useState(false);
 
   // Boys and girls do not share the top two brackets; the shared helper owns
   // that rule and narrows it further to whatever this competition runs.
@@ -218,6 +270,26 @@ const PublicScores = () => {
     return () => { cancelled = true; };
   }, [view, teamFiltersSet, runsTeamChampionship, selectedCompetition, selectedGender, selectedAgeGroup]);
 
+  const overallFiltersSet = Boolean(selectedCompetition && selectedGender);
+  useEffect(() => {
+    if (view !== 'overall' || !overallFiltersSet || !runsTeamChampionship) {
+      setOverallStanding(null);
+      return undefined;
+    }
+    let cancelled = false;
+    setOverallLoading(true);
+    publicAPI.getOverallTeamChampionship({ competitionId: selectedCompetition.value, gender: selectedGender.value })
+      .then((response) => { if (!cancelled) setOverallStanding(response.data.data || null); })
+      .catch((error) => {
+        if (cancelled) return;
+        toast.error('Failed to load overall team championship');
+        logger.error('Error fetching overall team championship:', error);
+        setOverallStanding(null);
+      })
+      .finally(() => { if (!cancelled) setOverallLoading(false); });
+    return () => { cancelled = true; };
+  }, [view, overallFiltersSet, runsTeamChampionship, selectedCompetition, selectedGender]);
+
   const fetchCompetitions = async () => {
     setLoadingCompetitions(true);
     try {
@@ -303,7 +375,7 @@ const PublicScores = () => {
             <Wordmark />
           </div>
           <div className="flex items-center gap-2 ml-auto">
-            {(view === 'team' ? teamFiltersSet : allFiltersSet) && (
+            {(view === 'team' ? teamFiltersSet : view === 'overall' ? overallFiltersSet : allFiltersSet) && (
               <Button variant="line" size="sm" icon={X} onClick={handleClearFilters}>Clear</Button>
             )}
             <Button as={Link} to="/certificates" variant="ghost" size="sm">Certificates</Button>
@@ -320,6 +392,8 @@ const PublicScores = () => {
           <p className="type-body text-fg-muted m-0 max-w-xl">
             {view === 'team'
               ? 'Teams ranked on their best scores per apparatus'
+              : view === 'overall'
+              ? 'Boys or Girls, across every age group — complete teams first'
               : 'Select a category to see players from all teams ranked together'}
           </p>
         </div>
@@ -347,6 +421,7 @@ const PublicScores = () => {
             onApparatusChange={setSelectedApparatus}
             onClearFilters={handleClearFilters}
             categoryOnly={view !== 'players'}
+            genderOnly={view === 'overall'}
           />
         </Panel>
 
@@ -354,6 +429,15 @@ const PublicScores = () => {
         <div id={`results-panel-${view}`}>
           {view === 'finals' ? (
             <FinalsSection competition={selectedCompetition} />
+          ) : view === 'overall' ? (
+            <OverallTeamChampionshipSection
+              filtersSet={overallFiltersSet}
+              runsTeamChampionship={runsTeamChampionship}
+              loading={overallLoading}
+              standing={overallStanding}
+              caption={overallFiltersSet ? `${selectedCompetition.label} · ${selectedGender.value === 'Male' ? 'Boys' : 'Girls'}` : ''}
+              competition={selectedCompetition}
+            />
           ) : view === 'team' ? (
             <TeamChampionshipSection
               filtersSet={teamFiltersSet}

@@ -151,3 +151,66 @@ describe('hasRoomInSquad', () => {
     expect(hasRoomInSquad(undefined, entries, 'Male', 'Under14')).toBe(true);
   });
 });
+
+describe('rankOverallTeamChampionship (user rule 2026-12-12)', () => {
+  const { rankOverallTeamChampionship } = require('../../../../src/utils/scoring/team-championship.util');
+  const SLOTS = { ageGroups: ['Under12', 'Under14'], apparatus: [POLE, ROPE] };
+  /** n scores of `score` in one age group on one apparatus. */
+  const fill = (ageGroup, apparatus, n, score = 8) => Array.from({ length: n }, (_, i) => ({
+    playerId: `${ageGroup}-${apparatus}-${i}`, playerName: `A${i}`, ageGroup, apparatus, finalScore: score,
+  }));
+  const full = (score, n = 3) => [
+    ...fill('Under12', POLE, n, score), ...fill('Under12', ROPE, n, score),
+    ...fill('Under14', POLE, n, score), ...fill('Under14', ROPE, n, score),
+  ];
+
+  it('a complete team ranks above a short team with a higher total', () => {
+    const shortStrong = { teamId: 'S', maxTeamSize: 4, performances: [...full(9.5).filter((p) => !(p.ageGroup === 'Under14' && p.apparatus === ROPE)), ...fill('Under14', ROPE, 2, 9.5)] };
+    const completeWeak = { teamId: 'C', maxTeamSize: 4, performances: full(6) };
+    const [first, second] = rankOverallTeamChampionship([shortStrong, completeWeak], SLOTS);
+    expect(first).toMatchObject({ teamId: 'C', complete: true, rank: 1, totalScore: 72 });
+    expect(second).toMatchObject({ teamId: 'S', complete: false, rank: 2 });
+    expect(second.gaps).toEqual([{ ageGroup: 'Under14', apparatus: ROPE, have: 2, need: 3 }]);
+    expect(second.totalScore).toBeGreaterThan(first.totalScore);
+  });
+
+  it('counts the best 3 (size 4) or best 5 (size 6) per slot, summed over every age group', () => {
+    const four = rankOverallTeamChampionship([{ teamId: 'F', maxTeamSize: 4, performances: full(8, 4) }], SLOTS)[0];
+    expect(four).toMatchObject({ complete: true, countedPerApparatus: 3, totalScore: 96 });
+    const six = rankOverallTeamChampionship([{ teamId: 'X', maxTeamSize: 6, performances: full(8, 4) }], SLOTS)[0];
+    expect(six.complete).toBe(false);
+    expect(six.gaps).toHaveLength(4);
+  });
+
+  it('an absent athlete leaves a gap and adds nothing', () => {
+    const perfs = full(8);
+    perfs[0] = { ...perfs[0], isAbsent: true, finalScore: 0 };
+    const t = rankOverallTeamChampionship([{ teamId: 'A', maxTeamSize: 4, performances: perfs }], SLOTS)[0];
+    expect(t.complete).toBe(false);
+    expect(t.gaps).toEqual([{ ageGroup: 'Under12', apparatus: POLE, have: 2, need: 3 }]);
+  });
+
+  it('an age group the team never entered is a gap on every apparatus', () => {
+    const t = rankOverallTeamChampionship([{ teamId: 'N', maxTeamSize: 4, performances: full(8).filter((p) => p.ageGroup === 'Under12') }], SLOTS)[0];
+    expect(t.gaps.map((g) => `${g.ageGroup}|${g.apparatus}|${g.have}`)).toEqual([`Under14|${POLE}|0`, `Under14|${ROPE}|0`]);
+  });
+
+  it('ignores apparatus the gender does not compete on', () => {
+    const t = rankOverallTeamChampionship([{ teamId: 'H', maxTeamSize: 4, performances: [...full(8), ...fill('Under12', HANGING, 3, 9)] }], SLOTS)[0];
+    expect(t).toMatchObject({ complete: true, totalScore: 96 });
+  });
+
+  it('short teams rank by total below the complete ones; level totals share a place', () => {
+    const shortOf = (id, score) => ({ teamId: id, maxTeamSize: 4, performances: full(score).slice(1) });
+    const ranked = rankOverallTeamChampionship([
+      shortOf('s1', 7), shortOf('s2', 9),
+      { teamId: 'c1', maxTeamSize: 4, performances: full(5) },
+      { teamId: 'c2', maxTeamSize: 4, performances: full(5) },
+    ], SLOTS);
+    expect(ranked.map((t) => [t.teamId, t.rank])).toEqual([['c1', 1], ['c2', 1], ['s2', 3], ['s1', 4]]);
+  });
+
+  it('a meet with no slots for the gender marks nobody complete', () => {
+    expect(rankOverallTeamChampionship([{ teamId: 'Z', performances: full(8) }], { ageGroups: [], apparatus: [POLE] })[0].complete).toBe(false);
+  });
+});

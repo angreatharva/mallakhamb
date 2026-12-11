@@ -8,4 +8,5 @@ export const publicAPI = {
   getScores: (params) => publicApi.get('/public/scores', { params }),
   // { competitionId, gender, ageGroup } — Competition I standing, ranked on the server.
   getTeamChampionship: (params) => publicApi.get('/public/team-championship', { params }),
+  getOverallTeamChampionship: (params) => publicApi.get('/public/overall-team-championship', { params }),
 };

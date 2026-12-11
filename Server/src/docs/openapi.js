@@ -2084,6 +2084,43 @@ function buildPaths() {
     },
   }));
 
+  add('/api/public/overall-team-championship', 'get', op({
+    tag: 'Public', auth: false, operationId: 'publicOverallTeamChampionship',
+    summary: 'Overall Team Championship for one gender',
+    description:
+      'Competition I, published scores only, across every age group the meet runs for the gender. '
+      + 'A slot is one age group x one apparatus the gender competes on; each counts the best 3 '
+      + '(4-player team) or best 5 (6-player team). A team with that many non-absent scores in '
+      + 'every slot is complete and ranks above every short team; within each tier teams rank '
+      + 'on the total. `provisional` is true while any submitted entry still awaits a published score.',
+    parameters: [
+      queryParam('competitionId', S.id, 'Competition id', true),
+      queryParam('gender', { type: 'string', enum: GENDERS }, 'Gender', true),
+    ],
+    responses: {
+      200: ok('The standing', inline({
+        provisional: S.bool,
+        ageGroups: { type: 'array', items: S.str },
+        apparatus: { type: 'array', items: S.apparatus },
+        teams: {
+          type: 'array',
+          items: inline({
+            rank: S.int,
+            teamId: S.id,
+            teamName: S.str,
+            teamSize: S.int,
+            countedPerApparatus: S.int,
+            totalScore: S.num,
+            complete: S.bool,
+            gaps: { type: 'array', items: inline({ ageGroup: S.str, apparatus: S.apparatus, have: S.int, need: S.int }) },
+            ageGroups: { type: 'array', items: inline({ ageGroup: S.str, subtotal: S.num, apparatus: { type: 'array', items: { type: 'object' } } }) },
+          }),
+        },
+      })),
+      ...VALIDATION_ERROR,
+    },
+  }));
+
   add('/api/public/judges', 'get', op({
     tag: 'Public', roles: 'judge, admin, superadmin', operationId: 'publicJudges',
     summary: 'The panel for a category',

@@ -161,7 +161,61 @@ function rankTeamChampionship(teams) {
   return rankByScore(scored, (team) => team.totalScore);
 }
 
+/**
+ * Overall Team Championship (user rule 2026-12-12): one standing per GENDER
+ * across every age group the meet runs for it.
+ *
+ * A "slot" is one age group × one apparatus that gender competes on. Each slot
+ * counts the team's best N (3 of a 4-player team, 5 of a 6-player team), the
+ * same counting as `scoreTeam`; the team total is the sum over every slot.
+ *
+ * Completion comes first: a team with at least N published, non-absent scores
+ * in EVERY slot is complete, and every complete team ranks above every short
+ * one. An age group the team never entered is a gap; so is an absent athlete.
+ * Within each tier, teams rank on the total, level totals sharing a placing.
+ *
+ * @param {Array<{maxTeamSize?: *, performances: Array<{ageGroup: string, apparatus: string, finalScore: number, isAbsent?: boolean}>}>} teams
+ * @param {{ageGroups: string[], apparatus: string[]}} slots - the meet's age groups for the gender, and its apparatus
+ * @returns {Array<Object>} each team plus teamSize, countedPerApparatus, totalScore,
+ *   ageGroups[{ageGroup, subtotal, apparatus}], gaps[{ageGroup, apparatus, have, need}],
+ *   complete and rank — complete teams first
+ */
+function rankOverallTeamChampionship(teams, { ageGroups = [], apparatus = [] } = {}) {
+  const wanted = [...new Set(apparatus.map(apparatusKey))];
+  const scored = (teams || []).map((team) => {
+    const teamSize = effectiveTeamSize(team?.maxTeamSize);
+    const need = countedScoresFor(teamSize);
+    const performances = (team?.performances || []).filter((p) => !p.isAbsent && wanted.includes(apparatusKey(p.apparatus)));
+    const gaps = [];
+    const groups = ageGroups.map((ageGroup) => {
+      const group = scoreTeam({ maxTeamSize: teamSize, performances: performances.filter((p) => p.ageGroup === ageGroup) });
+      for (const key of wanted) {
+        const have = group.apparatus.find((a) => a.apparatus === key)?.counted.length || 0;
+        if (have < need) gaps.push({ ageGroup, apparatus: key, have, need });
+      }
+      return { ageGroup, subtotal: group.totalScore, apparatus: group.apparatus };
+    });
+    const { performances: _drop, ...rest } = team;
+    return {
+      ...rest,
+      teamSize,
+      countedPerApparatus: need,
+      totalScore: round3(groups.reduce((sum, g) => sum + g.subtotal, 0)),
+      ageGroups: groups,
+      gaps,
+      // A meet with no age groups or apparatus for the gender has no slots, so nobody is complete.
+      complete: ageGroups.length > 0 && wanted.length > 0 && gaps.length === 0,
+    };
+  });
+
+  const complete = rankByScore(scored.filter((t) => t.complete), (t) => t.totalScore);
+  const short = rankByScore(scored.filter((t) => !t.complete), (t) => t.totalScore)
+    .map((t) => ({ ...t, rank: t.rank + complete.length }));
+  return [...complete, ...short];
+}
+
 module.exports = {
+  rankOverallTeamChampionship,
   TEAM_SIZES,
   TEAM_SIZE_COUNTED,
   DEFAULT_TEAM_SIZE,

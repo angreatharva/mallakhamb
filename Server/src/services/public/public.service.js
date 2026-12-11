@@ -9,9 +9,11 @@
 const { ValidationError } = require('../../errors');
 // The slug→display map used to be a fourth private copy in this file. It lives
 // in config/cop-rules, which is also what GET /api/public/cop-rules serves.
-const { toCompetitionTypeDisplay } = require('../../config/cop-rules');
+const { toCompetitionTypeDisplay, sortAgeGroups, customAgeGroupsOf, apparatusKey } = require('../../config/cop-rules');
+const { offeredApparatus } = require('../../utils/data/competition-apparatus.util');
+const { apparatusList } = require('../../utils/data/apparatus.util');
 const { enrichPlayerScore, rankPlayerRows } = require('../../utils/scoring/player-row.util');
-const { rankTeamChampionship } = require('../../utils/scoring/team-championship.util');
+const { rankTeamChampionship, rankOverallTeamChampionship } = require('../../utils/scoring/team-championship.util');
 const {
   SUBMITTED_TEAM_PLAYER_FIELDS,
   SUBMITTED_TEAM_PLAYER_FIELD_LIST,
@@ -279,6 +281,64 @@ class PublicService {
     });
 
     return ranked;
+  }
+
+  /**
+   * The Overall Team Championship for one gender (user rule 2026-12-12):
+   * every age group the meet runs for it × every Competition I apparatus that
+   * gender competes on. Complete teams (best N filled in every slot) rank
+   * first — see `rankOverallTeamChampionship`.
+   *
+   * `provisional` is true while any submitted entry of this gender still has
+   * no published row on one of its apparatus, so the board can say scoring
+   * is still going on.
+   *
+   * @param {string} competitionId
+   * @param {{gender: string}} filters
+   * @returns {Promise<{provisional: boolean, ageGroups: string[], apparatus: string[], teams: Array}>}
+   */
+  async getPublicOverallTeamChampionship(competitionId, { gender } = {}) {
+    const competition = await this.competitionRepository.findById(competitionId);
+    const ageGroups = sortAgeGroups(
+      (competition?.ageGroups || []).filter((g) => g.gender === gender).map((g) => g.ageGroup),
+      customAgeGroupsOf(competition)
+    );
+    const apparatus = offeredApparatus(competition, 'competition_1', gender);
+
+    const scoreDocs = await this.getPublicScores(competitionId, { gender, competitionType: 'competition_1' });
+    const teams = new Map();
+    const published = new Set();
+    for (const doc of scoreDocs) {
+      const teamId = String(doc.team?._id || doc.teamId?._id || doc.teamId || '');
+      if (!teamId) continue;
+      if (!teams.has(teamId)) {
+        teams.set(teamId, { teamId, teamName: doc.teamName, maxTeamSize: competition?.maxTeamSize ?? null, performances: [] });
+      }
+      for (const ps of doc.playerScores) {
+        published.add(`${ps.playerId}|${apparatusKey(ps.apparatus)}`);
+        teams.get(teamId).performances.push({
+          playerId: ps.playerId,
+          playerName: ps.playerName,
+          ageGroup: doc.ageGroup,
+          apparatus: ps.apparatus,
+          finalScore: ps.finalScore || 0,
+          isAbsent: ps.isAbsent === true,
+        });
+      }
+    }
+
+    const offeredKeys = apparatus.map(apparatusKey);
+    const provisional = (competition?.registeredTeams || []).filter(isSubmittedRegistration).some((reg) =>
+      (reg.players || []).some((entry) => {
+        if (entry.gender !== gender) return false;
+        const own = apparatusList(entry.apparatus, 'competition_1').map(apparatusKey).filter((k) => offeredKeys.includes(k));
+        const playerId = String(entry.player?._id || entry.player || '');
+        return (own.length ? own : offeredKeys).some((k) => !published.has(`${playerId}|${k}`));
+      }));
+
+    const ranked = rankOverallTeamChampionship([...teams.values()], { ageGroups, apparatus });
+    this.logger.info('Public overall team championship retrieved', { competitionId, gender, count: ranked.length, provisional });
+    return { provisional, ageGroups, apparatus, teams: ranked };
   }
 
   /**

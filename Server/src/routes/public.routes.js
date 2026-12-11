@@ -133,6 +133,18 @@ function createPublicRoutes(container) {
   );
 
   /**
+   * @route   GET /api/public/overall-team-championship
+   * @desc    Overall Team Championship for one gender: every age group, complete teams first
+   * @access  Public
+   */
+  router.get(
+    '/overall-team-championship',
+    publicValidator.getPublicOverallTeamChampionship(),
+    handleValidationErrors,
+    publicController.getPublicOverallTeamChampionship
+  );
+
+  /**
    * @route   POST /api/public/save-score
    * @desc    Submit a score slip for a team/player
    * @access  Judge (any judgeType), Admin, SuperAdmin — 401 when anonymous

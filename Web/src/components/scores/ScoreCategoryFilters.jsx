@@ -55,6 +55,8 @@ const ScoreCategoryFilters = ({
   // Team Championship is one category (competition, gender, age group); the
   // competition type is fixed and every apparatus counts, so those two go.
   categoryOnly = false,
+  // Overall Team Championship covers every age group: competition + gender only.
+  genderOnly = false,
 }) => {
   const competitionChosen = Boolean(selectedCompetition);
 
@@ -87,7 +89,7 @@ const ScoreCategoryFilters = ({
           />
         </div>
 
-        <div>
+        {!genderOnly && <div>
           <FilterLabel>Age Group *</FilterLabel>
           <Dropdown
             options={ageGroupOptions}
@@ -97,7 +99,7 @@ const ScoreCategoryFilters = ({
             className="w-full"
             disabled={!selectedGender}
           />
-        </div>
+        </div>}
 
         {!categoryOnly && (<>
         <div>
