@@ -30,6 +30,11 @@ describe('OverallTeamChampionshipBoard', () => {
     expect(screen.getByText('2 of 3')).toBeInTheDocument();
   });
 
+  it('draws no divider when no team is complete', () => {
+    render(<OverallTeamChampionshipBoard teams={[{ ...teams[1], rank: 1 }]} />);
+    expect(screen.queryByRole('separator')).toBeNull();
+  });
+
   it('says when scoring is still in progress', () => {
     render(<OverallTeamChampionshipBoard teams={teams} provisional />);
     expect(screen.getByText('Provisional — scoring in progress')).toBeInTheDocument();

@@ -30,16 +30,17 @@ const TeamCard = ({ team, competition }) => {
         <RankBadge rank={team.rank} compact />
         <div className="flex-1 min-w-0 grid gap-1">
           <p className="sb-card__name">{team.teamName || 'Unknown Team'}</p>
-          <p className="sb-card__meta flex flex-wrap items-center gap-2">
-            {team.complete
-              ? <Tag tone="success">Complete</Tag>
-              : <Tag tone="warning">Short in {gapCount} {gapCount === 1 ? 'place' : 'places'}</Tag>}
-            <span>{team.teamSize}-player team · best {team.countedPerApparatus} per age group &amp; apparatus</span>
+          {/* Plain text, not a Tag: a Tag does not wrap and ran into the total on phones. */}
+          <p className={`sb-card__meta font-bold ${team.complete ? 'text-success-fg' : 'text-warning-fg'}`}>
+            {team.complete ? 'Complete' : `Short in ${gapCount} ${gapCount === 1 ? 'place' : 'places'}`}
+          </p>
+          <p className="sb-card__meta">
+            {team.teamSize}-player team · best {team.countedPerApparatus} per age group &amp; apparatus
           </p>
         </div>
         <div className="sb-card__total">
           <p className="sb-card__score type-num-m">{fmt(team.totalScore)}</p>
-          <p className="sb-card__score-label type-tag">Overall total</p>
+          <p className="sb-card__score-label type-tag">Team total</p>
         </div>
         <ChevronDown className="sb-team__chevron" aria-hidden="true" />
       </button>
@@ -47,14 +48,19 @@ const TeamCard = ({ team, competition }) => {
       {open && (
         <div id={panelId} className="sb-team__body ui-fade-in">
           {gapCount > 0 && (
-            <ul className="sb-app__list" aria-label="Missing places">
+            <div className="sb-app">
+              <div className="sb-app__head">
+                <span className="sb-app__name">Missing places</span>
+              </div>
+              <ul className="sb-app__list" aria-label="Missing places">
               {team.gaps.map((g) => (
                 <li key={`${g.ageGroup}-${g.apparatus}`} className="sb-line">
                   <span className="min-w-0 truncate">{ageGroupLabel(g.ageGroup, competition)} · {shortApparatus(g.apparatus)}</span>
                   <span className="sb-line__score">{g.have} of {g.need}</span>
                 </li>
               ))}
-            </ul>
+              </ul>
+            </div>
           )}
           {(team.ageGroups || []).filter((g) => g.apparatus?.length).map((group) => (
             <div key={group.ageGroup} className="sb-app">
@@ -93,14 +99,15 @@ const OverallTeamChampionshipBoard = ({ teams = [], provisional = false, competi
   const firstShort = teams.findIndex((t) => !t.complete);
   return (
     <div className="space-y-3">
-      <p className="flex items-center gap-2 px-1 m-0 type-tag text-fg-muted">
+      <p className="flex flex-wrap items-center gap-2 px-1 m-0 type-tag text-fg-muted">
         <Users className="w-3.5 h-3.5" aria-hidden="true" />
         {teams.length} {teams.length === 1 ? 'team' : 'teams'} ranked
         {provisional && <Tag tone="info">Provisional — scoring in progress</Tag>}
       </p>
       {teams.map((team, i) => (
         <div key={team.teamId} className="space-y-3">
-          {i === firstShort && (
+          {/* Only when some team is complete: above the first team it would read as nonsense. */}
+          {i === firstShort && firstShort > 0 && (
             <p className="type-tag text-fg-muted m-0 px-1 pt-2 border-t border-line" role="separator">
               Short teams — ranked below every complete team
             </p>
