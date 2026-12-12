@@ -14,7 +14,6 @@ const {
 } = require('../../utils/scoring/ranking.util');
 const {
   TIME_LIMIT_SECONDS,
-  TIME_MINIMUM_SECONDS,
   getTimeDeduction
 } = require('../../config/cop-rules');
 
@@ -127,7 +126,7 @@ class CalculationService {
   /**
    * Calculate time deduction reference — judges apply this within their own
    * Execution score per v2 §3.5. This is NOT a system-level deduction step.
-   * Time penalty table (over 90 s, or short of 60 s) is a reference only.
+   * Time penalty table (over 90 s only) is a reference only.
    * @param {string|number} time - Time in seconds or "MM:SS" format
    * @param {number} maxTime - Maximum allowed time in seconds (default: 90)
    * @returns {number} Time deduction value (for UI reference)
@@ -152,11 +151,9 @@ class CalculationService {
         timeInSeconds = time;
       }
 
-      // Short of the 60s minimum or over the limit — the same table both ways.
+      // Over the limit only; short of 60 s costs nothing (user rule 2026-12-12).
       const overtime = timeInSeconds - maxTime;
-      const deduction = timeInSeconds > 0 && timeInSeconds < TIME_MINIMUM_SECONDS
-        ? getTimeDeduction(TIME_MINIMUM_SECONDS - timeInSeconds)
-        : getTimeDeduction(overtime);
+      const deduction = getTimeDeduction(overtime);
 
       if (deduction > 0) {
         this.logger.debug('Time deduction calculated', {

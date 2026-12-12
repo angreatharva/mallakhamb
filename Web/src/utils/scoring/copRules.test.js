@@ -492,9 +492,9 @@ describe('copRules — averageSlipBreakdown (published per-section average)', ()
   });
 });
 
-describe('copRules — time deduction, short of 60 s as well as over 90 s', () => {
+describe('copRules — time deduction, over 90 s only', () => {
   it.each([
-    [0, 0], [45, 0.5], [50, 0.5], [51, 0.4], [55, 0.3], [56, 0.3], [57, 0.2], [59, 0.2],
+    [0, 0], [1, 0], [45, 0], [55, 0], [59, 0],
     [60, 0], [75, 0], [90, 0], [91, 0.2], [95, 0.3], [99, 0.4], [100, 0.5],
   ])('%is -> %f', (seconds, expected) => {
     expect(getTimeDeductionForTime(seconds)).toBe(expected);

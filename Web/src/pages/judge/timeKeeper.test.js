@@ -84,8 +84,8 @@ describe('useStopwatch', () => {
 });
 
 describe('deductionNote', () => {
-  it('says what a stopped time costs, and nothing inside 60–90', () => {
-    expect(deductionNote(55)).toBe('Deduction 0.30 · 5 s short');
+  it('says what a stopped time costs, and nothing up to 90', () => {
+    expect(deductionNote(55)).toBe('');
     expect(deductionNote(92)).toBe('Deduction 0.20 · 2 s over');
     expect(deductionNote(60)).toBe('');
     expect(deductionNote(90)).toBe('');

@@ -74,7 +74,7 @@ const timeToSeconds = (raw) => {
 const deductionForTime = (raw) => {
   const seconds = timeToSeconds(raw);
   if (seconds <= 0) return '';
-  // Short of 60 s or over 90 s — the same table both ways.
+  // Over 90 s only; short of 60 s costs nothing.
   const deduction = getTimeDeductionForTime(seconds);
   return deduction > 0 ? deduction.toFixed(2) : '';
 };

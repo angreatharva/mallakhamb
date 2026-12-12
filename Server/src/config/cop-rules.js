@@ -325,9 +325,9 @@ function getTolerance(avgScore) {
   return tier ? tier.tolerance : TOLERANCE_BELOW_MINIMUM;
 }
 
-// §3.5 — time-deduction table. Applies both ways: to the seconds OVER the 90s
-// limit, and (added 2026-09-26) to the seconds SHORT of the 60s minimum — the
-// same bands, ≤3 → 0.20, ≤5 → 0.30, ≤9 → 0.40, 10+ → 0.50.
+// §3.5 — time-deduction table, for the seconds OVER the 90s limit: ≤3 → 0.20,
+// ≤5 → 0.30, ≤9 → 0.40, 10+ → 0.50. Short of 60s costs nothing (user rule
+// 2026-12-12; the under-60 deduction added 2026-09-26 is gone).
 const TIME_LIMIT_SECONDS = 90;
 const TIME_MINIMUM_SECONDS = 60;
 const TIME_DEDUCTION_TIERS = Object.freeze([
@@ -347,9 +347,7 @@ function getTimeDeduction(overageSeconds) {
 
 /**
  * The time deduction for a performance of `seconds`: the table applied to how
- * far it fell SHORT of the 60s minimum, or ran OVER the 90s limit. 60–90 s
- * (inclusive) costs nothing; no time at all (0 / blank) is not a performance
- * and costs nothing here.
+ * far it ran OVER the 90s limit. Up to 90 s, however short, costs nothing.
  *
  * @param {number|string} seconds
  * @returns {number}
@@ -357,7 +355,6 @@ function getTimeDeduction(overageSeconds) {
 function getTimeDeductionForTime(seconds) {
   const s = Number(seconds) || 0;
   if (s <= 0) return 0;
-  if (s < TIME_MINIMUM_SECONDS) return getTimeDeduction(TIME_MINIMUM_SECONDS - s);
   if (s > TIME_LIMIT_SECONDS) return getTimeDeduction(s - TIME_LIMIT_SECONDS);
   return 0;
 }

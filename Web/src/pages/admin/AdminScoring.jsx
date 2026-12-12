@@ -453,7 +453,7 @@ const AdminScoring = () => {
                 
                 // Only calculate deduction if time is valid and > 90s
                 if (seconds > 0) {
-                    // Short of 60 s or over 90 s — the same table both ways.
+                    // Over 90 s only; short of 60 s costs nothing.
                     const deduction = getTimeDeductionForTime(seconds);
                     
                     // Always set the calculated deduction so it shows up in UI immediately

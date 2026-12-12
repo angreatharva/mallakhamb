@@ -6,7 +6,7 @@
  *               orange sweep hand with a counterweight tail.
  *   Sub-dial    one turn = 120 s. Its rim marks the deduction-free window —
  *               green from 60 (single beep) to 90 (double beep) — with amber
- *               before it (too short: a deduction if stopped there) and red
+ *               before it (short of 60: no deduction since 2026-12-12) and red
  *               after it (over time). Where the athlete stands is readable at
  *               a glance — the part Apple spends on minutes.
  *   Readout     whole seconds only (…59, 60, 61…), as the time is recorded.
@@ -224,10 +224,9 @@ const StopwatchFace = ({ watch, title, subtitle, canStart = true, onStop, onNext
         ? { label: 'Next', tone: 'green', onClick: onNext || watch.reset }
         : { label: 'Start', tone: 'green', onClick: watch.start, disabled: !canStart };
 
-  // Red when the time now costs a deduction: past 90, or stopped short of 60.
-  // (Running under 60 is normal — the routine is not over yet.)
-  const pastDeduction = seconds > BEEP_MARKS[1].at
-    || (stopped && seconds > 0 && seconds < BEEP_MARKS[0].at);
+  // Red when the time now costs a deduction: past 90 only. Short of 60 costs
+  // nothing (user rule 2026-12-12).
+  const pastDeduction = seconds > BEEP_MARKS[1].at;
 
   return (
     <div data-appearance="dark" className="w-full rounded-[28px] p-4 sm:p-5 flex flex-col items-center"

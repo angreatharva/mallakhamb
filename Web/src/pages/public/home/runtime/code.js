@@ -112,7 +112,7 @@ export default function registerCode(page, MK) {
 
     function footText(s) {
       if (status === 'stopped') {
-        if (s < 60) return [s + ' s · ' + (60 - s) + ' s short', '#FF453A'];
+        if (s < 60) return [s + ' s · no deduction', '#30D158'];
         if (s > 90) return [s + ' s · ' + (s - 90) + ' s over', '#FF453A'];
         return [s + ' s · in the window', '#30D158'];
       }
