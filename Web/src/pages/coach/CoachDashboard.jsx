@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Trophy, UserPlus, Search, Trash2, Check, CheckCircle, Save, GripVertical, ScanLine } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { coachAPI } from '@/services/api';
 import { COACH_PAPER_FORM_ENABLED } from '@/config/features';
 import { useAgeGroups, useAgeGroupValues, ageGroupLabel } from '../../hooks/useAgeGroups';
@@ -22,12 +22,28 @@ import AccountRequestsPanel from '@/components/account/AccountRequestsPanel';
 import RegisterPlayerDialog from '@/pages/coach/RegisterPlayerDialog';
 import CoCoachesPanel from '@/components/coach/CoCoachesPanel';
 import {
-  Button, Dialog, EmptyState, Heading, IconButton, Input, Notice, Panel, SpecList, Stat, StatusTag, Tag,
+  Button, Dialog, EmptyState, Heading, IconButton, Input, Notice, Panel, SpecList, Stat, StatusTag, Tag, TabPanel, Tabs,
 } from '@/components/ui';
+
+/*
+ * Two tabs (user rule 2026-12-14): Team — the squad and its actions (Save
+ * Team, Add / Register Player, Pay Fees) — and Scores, the results that used
+ * to sit at the bottom. The tab lives in the URL (?tab=scores) so a refresh
+ * stays on it.
+ */
+const DASHBOARD_TABS = [{ id: 'team', label: 'Team' }, { id: 'scores', label: 'Scores' }];
 import { AppHeader } from '@/components/shell';
 
 const CoachDashboard = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get('tab') === 'scores' ? 'scores' : 'team';
+  // `replace`: switching tabs is not a page the Back button should walk through.
+  const setTab = (next) => setSearchParams((prev) => {
+    const params = new URLSearchParams(prev);
+    if (next === 'team') params.delete('tab'); else params.set('tab', next);
+    return params;
+  }, { replace: true });
   const location = useLocation();
   const { currentCompetition, assignedCompetitions, switchCompetition, isLoading: competitionLoading, clearCompetitionContext } = useCompetition();
   const { logout } = useAuth();
@@ -562,6 +578,10 @@ const CoachDashboard = () => {
         <CompetitionDisplay />
         <CompetitionLockBanner />
 
+        <Tabs label="Team dashboard sections" idBase="coach-dashboard" value={tab} onChange={setTab} tabs={DASHBOARD_TABS} />
+
+        {tab === 'team' && (
+        <TabPanel idBase="coach-dashboard" tabId="team" className="grid gap-6 outline-none">
         {/* Players with no email who need their coach: resets and email additions. Only when there are any. */}
         <AccountRequestsPanel api={coachAPI.accountRequests} hideWhenEmpty />
 
@@ -652,7 +672,11 @@ const CoachDashboard = () => {
             </div>
           </Panel>
         </div>
+        </TabPanel>
+        )}
 
+        {tab === 'scores' && (
+        <TabPanel idBase="coach-dashboard" tabId="scores" className="grid gap-6 outline-none">
         {/* Competition II / III: this coach's players the engine moved into a final. */}
         {currentCompetition && (
           <QualifiedFinals who="coach" load={coachAPI.getFinals} reloadKey={currentCompetition._id} />
@@ -668,6 +692,8 @@ const CoachDashboard = () => {
             title="Team Performance"
             emptyLabel="No finalized scores for this competition yet."
           />
+        )}
+        </TabPanel>
         )}
       </div>
 
