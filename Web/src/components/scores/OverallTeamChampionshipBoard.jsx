@@ -14,7 +14,8 @@ import { ageGroupLabel } from '@/hooks/useAgeGroups';
  * lives in Server/src/utils/scoring/team-championship.util.js.
  */
 
-const fmt = (value) => (Number.isFinite(Number(value)) ? Number(value).toFixed(3) : '0.000');
+// Two decimals on this board (user rule 2026-12-14); the server ranks on the same rounding.
+const fmt = (value) => (Number.isFinite(Number(value)) ? Number(value).toFixed(2) : '0.00');
 const shortApparatus = (name) => String(name || '').replace(' Mallakhamb', '');
 
 const TeamCard = ({ team, competition }) => {

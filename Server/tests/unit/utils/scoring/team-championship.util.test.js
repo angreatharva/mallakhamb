@@ -210,6 +210,14 @@ describe('rankOverallTeamChampionship (user rule 2026-12-12)', () => {
     expect(ranked.map((t) => [t.teamId, t.rank])).toEqual([['c1', 1], ['c2', 1], ['s2', 3], ['s1', 4]]);
   });
 
+  it('totals are rounded to two decimals, so teams level at 0.00 share a place', () => {
+    const at = (id, score) => ({ teamId: id, maxTeamSize: 4, performances: full(score) });
+    const [a, b] = rankOverallTeamChampionship([at('a', 8.0004), at('b', 8.0001)], SLOTS);
+    expect(a.totalScore).toBe(96);
+    expect(b.totalScore).toBe(96);
+    expect([a.rank, b.rank]).toEqual([1, 1]);
+  });
+
   it('a meet with no slots for the gender marks nobody complete', () => {
     expect(rankOverallTeamChampionship([{ teamId: 'Z', performances: full(8) }], { ageGroups: [], apparatus: [POLE] })[0].complete).toBe(false);
   });

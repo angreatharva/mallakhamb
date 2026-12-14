@@ -100,6 +100,8 @@ function hasRoomInSquad(maxTeamSize, entries, gender, ageGroup, excludePlayerId 
 
 /** Sums carry three decimals, like every final score (COP base scores, e.g. 9.225). */
 const round3 = (n) => Number((Number(n) || 0).toFixed(3));
+/** The Overall Team Championship is shown and ranked on two decimals (user rule 2026-12-14). */
+const round2 = (n) => Number((Number(n) || 0).toFixed(2));
 
 /**
  * One team's championship score.
@@ -200,7 +202,7 @@ function rankOverallTeamChampionship(teams, { ageGroups = [], apparatus = [] } =
       ...rest,
       teamSize,
       countedPerApparatus: need,
-      totalScore: round3(groups.reduce((sum, g) => sum + g.subtotal, 0)),
+      totalScore: round2(groups.reduce((sum, g) => sum + g.subtotal, 0)),
       ageGroups: groups,
       gaps,
       // A meet with no age groups or apparatus for the gender has no slots, so nobody is complete.

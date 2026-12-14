@@ -35,6 +35,12 @@ describe('OverallTeamChampionshipBoard', () => {
     expect(screen.queryByRole('separator')).toBeNull();
   });
 
+  it('shows scores with two decimals', () => {
+    render(<OverallTeamChampionshipBoard teams={[{ ...teams[0], totalScore: 50.4567 }]} />);
+    expect(screen.getByText('50.46')).toBeInTheDocument();
+    expect(screen.queryByText('50.457')).toBeNull();
+  });
+
   it('says when scoring is still in progress', () => {
     render(<OverallTeamChampionshipBoard teams={teams} provisional />);
     expect(screen.getByText('Provisional — scoring in progress')).toBeInTheDocument();
