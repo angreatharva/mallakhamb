@@ -368,6 +368,15 @@ class ScoringHandler {
       throw new Error('Time must be a whole number of seconds');
     }
 
+    // How often and how long the stopwatch was held (user rule 2026-12-14);
+    // shown to the Scorer only. Older Time Keeper screens send neither.
+    const pauses = Number(data?.pauses ?? 0);
+    const pausedSeconds = Number(data?.pausedSeconds ?? 0);
+    if (!Number.isInteger(pauses) || pauses < 0 || pauses > 1000
+      || !Number.isInteger(pausedSeconds) || pausedSeconds < 0 || pausedSeconds > 3600) {
+      throw new Error('Pauses must be whole numbers');
+    }
+
     const authorized = await this.socketManager.isJudgeAuthorizedForRoom(socket, roomId);
     const seats = socket.judgeTypesByRoom?.get(roomId);
     if (!authorized || !seats || !seats.has('Time Keeper')) {
@@ -379,6 +388,8 @@ class ScoringHandler {
       teamId: teamId || null,
       apparatus: apparatus || null,
       seconds,
+      pauses,
+      pausedSeconds,
       timeKeeperName: socket.judgeName || null,
       recordedBy: socket.userId,
       timestamp: new Date().toISOString(),

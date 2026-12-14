@@ -278,6 +278,8 @@ const AbsentButton = ({ name, absent, onMark, disabled }) => (absent ? (
 //
 // `lockedRows` / `onToggleRowLock` (optional): per-athlete time lock, see
 // TimeLockButton. Without `onToggleRowLock` no lock button is drawn.
+// `pausedRows` (optional): { [rowId]: { pauses, pausedSeconds } } — the Time
+// Keeper paused the stopwatch on that athlete; an amber tag under the time.
 // `onMarkAbsent(player)` (optional): a "Mark Absent" button under each
 // athlete's name (the Scorer's sheet); `canMarkAbsent(player)` may hide it per
 // row. An athlete whose score row is absent shows an "Absent" tag.
@@ -291,11 +293,24 @@ export const ResponsiveScoringTable = ({
   editableFields,
   lockedRows,
   onToggleRowLock,
+  pausedRows,
   onMarkAbsent,
   canMarkAbsent,
   className = '',
   ...props
 }) => {
+  /** Amber tag: the Time Keeper paused the stopwatch on this athlete. */
+  const pauseTag = (player) => {
+    const p = pausedRows?.[player.id];
+    if (!p?.pauses) return null;
+    return (
+      <span data-testid="time-paused" title="The Time Keeper paused the stopwatch during this routine"
+        style={{ fontSize: 11, fontWeight: 700, color: FG.warning, background: alpha(FG.warning, 0x22), padding: '2px 6px', borderRadius: 4, whiteSpace: 'nowrap', textAlign: 'center' }}>
+        Paused ×{p.pauses}{p.pausedSeconds > 0 ? ` · ${p.pausedSeconds} s` : ''}
+      </span>
+    );
+  };
+
   /** Is this cell read-only for this viewer? */
   const cellLocked = (playerId, field) => (
     isLocked
@@ -392,6 +407,7 @@ export const ResponsiveScoringTable = ({
                     type="text"
                   />
                   {lockButton(player)}
+                  {pauseTag(player)}
                 </div>
               </div>
 
@@ -556,6 +572,7 @@ export const ResponsiveScoringTable = ({
                       fluid
                     />
                     {lockButton(player)}
+                    {pauseTag(player)}
                   </div>
                 </td>
                 {judges.map(judge => {

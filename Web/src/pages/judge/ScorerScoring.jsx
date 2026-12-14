@@ -135,6 +135,9 @@ const ScorerScoring = () => {
   });
   // Read by loadExistingScores, a stable callback that would otherwise see
   // the locks as they were on the first render.
+  // The Time Keeper's pauses per row, as relayed with the time (user rule
+  // 2026-12-14). Shown in amber; not saved, like the relayed time itself.
+  const [timePauses, setTimePauses] = useState({});
   const timeLocksRef = useRef(timeLocks);
   timeLocksRef.current = timeLocks;
   useEffect(() => {
@@ -855,6 +858,10 @@ const ScorerScoring = () => {
       return;
     }
     handleScoreChange(rowId, 'time', String(data.seconds));
+    setTimePauses((prev) => {
+      const { [rowId]: _old, ...rest } = prev;
+      return data.pauses > 0 ? { ...rest, [rowId]: { pauses: data.pauses, pausedSeconds: data.pausedSeconds || 0 } } : rest;
+    });
     if (data.timeKeeperName) setTimeKeeper(prev => (prev?.trim() ? prev : data.timeKeeperName));
     toast.success(`Time ${data.seconds} s recorded for ${row.name}`);
   };
@@ -1186,7 +1193,7 @@ const ScorerScoring = () => {
                 the Chief's copy on a 4-judge panel, and the size is what picks
                 the averaging rule. */}
             <ResponsiveScoringTable players={tableRows} scores={scores} judges={sheetSeats} panelSize={seatedPanelSize} onScoreChange={handleScoreChange} isLocked={readOnly}
-              editableFields={SCORER_EDITABLE_FIELDS} lockedRows={timeLocks} onToggleRowLock={toggleTimeLock}
+              editableFields={SCORER_EDITABLE_FIELDS} lockedRows={timeLocks} onToggleRowLock={toggleTimeLock} pausedRows={timePauses}
               onMarkAbsent={(row) => setAbsentTarget(row)} canMarkAbsent={canMarkAbsent} />
           </div>
         ) : (

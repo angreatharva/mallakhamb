@@ -141,7 +141,8 @@ const TimeKeeperScoring = () => {
     return () => s.disconnect();
   }, [judgeInfo, roomId]);
 
-  const sendTime = useCallback((row, seconds) => {
+  /** `rec` is what was recorded for the row: { seconds, pauses, pausedSeconds }. */
+  const sendTime = useCallback((row, rec) => {
     if (!socket?.connected) {
       toast.error('Not connected — the time is kept here. Send it again once Live.');
       return;
@@ -151,14 +152,17 @@ const TimeKeeperScoring = () => {
       playerId: row.playerId,
       teamId: selectedTeam._id,
       apparatus: row.apparatus,
-      seconds,
+      seconds: rec.seconds,
+      pauses: rec.pauses || 0,
+      pausedSeconds: rec.pausedSeconds || 0,
     });
   }, [socket, roomId, selectedTeam]);
 
   // ── Controls ───────────────────────────────────────────────────────────────
   const handleStopped = (seconds) => {
-    setTimes((prev) => ({ ...prev, [selected.id]: { seconds, sent: false } }));
-    sendTime(selected, seconds);
+    const rec = { seconds, ...watch.pauseInfo(), sent: false };
+    setTimes((prev) => ({ ...prev, [selected.id]: rec }));
+    sendTime(selected, rec);
   };
 
   const handleNext = () => {
@@ -216,7 +220,7 @@ const TimeKeeperScoring = () => {
                     )}
                   </span>
                 ) : (
-                  <button type="button" onClick={() => sendTime(selected, times[selectedId]?.seconds)}
+                  <button type="button" onClick={() => sendTime(selected, times[selectedId])}
                     className="flex items-center gap-1 font-semibold underline-offset-2 hover:underline"
                     style={{ color: STOPWATCH.yellow }}>
                     <Send className="w-3.5 h-3.5" aria-hidden="true" /> Not received — send again

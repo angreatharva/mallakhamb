@@ -117,7 +117,28 @@ describe('Time Keeper screen', () => {
       teamId: 'team-a',
       apparatus: 'Rope Mallakhamb',
       seconds: 92,
+      pauses: 0,
+      pausedSeconds: 0,
     });
+  });
+
+  it('sends how often and how long the clock was paused', () => {
+    render(<TimeKeeperScoring />);
+    act(() => h.socket.fire('connect'));
+    fireEvent.click(screen.getByRole('button', { name: /Start/ }));
+    act(() => { vi.advanceTimersByTime(30_000); });
+    fireEvent.click(screen.getByRole('button', { name: /Pause/ }));
+    act(() => { vi.advanceTimersByTime(4_000); });
+    fireEvent.click(screen.getByRole('button', { name: /Resume/ }));
+    act(() => { vi.advanceTimersByTime(10_000); });
+    fireEvent.click(screen.getByRole('button', { name: /Pause/ }));
+    act(() => { vi.advanceTimersByTime(3_000); });
+    fireEvent.click(screen.getByRole('button', { name: /Resume/ }));
+    act(() => { vi.advanceTimersByTime(25_000); });
+    fireEvent.click(screen.getByRole('button', { name: /Stop/ }));
+    expect(h.socket.emit).toHaveBeenCalledWith('time_record', expect.objectContaining({
+      seconds: 65, pauses: 2, pausedSeconds: 7,
+    }));
   });
 
   it('shows the stopwatch first, then the athletes', () => {
@@ -165,6 +186,20 @@ describe('Scorer sheet', () => {
     // 5 s over 90 → the time deduction is filled like a typed time.
     const deduction = screen.getAllByDisplayValue(/^0\.\d0$/);
     expect(deduction.length).toBeGreaterThan(0);
+  });
+
+  it('shows the Time Keeper\'s pauses in amber next to the time', async () => {
+    await loaded();
+    expect(screen.queryByTestId('time-paused')).toBeNull();
+    act(() => h.socket.fire('time_recorded', {
+      playerId: 'p1', teamId: 'team-a', apparatus: 'Rope Mallakhamb', seconds: 70, pauses: 2, pausedSeconds: 7,
+    }));
+    expect(await screen.findByTestId('time-paused')).toHaveTextContent('Paused ×2 · 7 s');
+    // A fresh time with no pause clears the tag.
+    act(() => h.socket.fire('time_recorded', {
+      playerId: 'p1', teamId: 'team-a', apparatus: 'Rope Mallakhamb', seconds: 72, pauses: 0, pausedSeconds: 0,
+    }));
+    await waitFor(() => expect(screen.queryByTestId('time-paused')).toBeNull());
   });
 
   it('keeps a time that arrives while the sheet is still loading', async () => {

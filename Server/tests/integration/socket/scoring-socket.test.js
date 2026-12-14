@@ -324,6 +324,23 @@ describe('Time Keeper — a stopped time reaches the Scorer', () => {
     expect((await acked)?.ack).toBe(true);
   });
 
+  test('the Time Keeper\'s pauses travel with the time; bad ones are refused', async () => {
+    const keeper = await createJudge({ judgeNo: 7, judgeType: 'Time Keeper', username: 'tkp' });
+    const scorer = await createJudge({ judgeNo: 6, judgeType: 'Scorer', username: 'scp' });
+    const tk = await connect(tokenFor(keeper));
+    const sc = await connect(tokenFor(scorer));
+
+    const received = waitFor(sc, EventTypes.TIME_RECORDED);
+    tk.emit(EventTypes.TIME_RECORD, time({ seconds: 70, pauses: 2, pausedSeconds: 7 }));
+    expect(await received).toMatchObject({ seconds: 70, pauses: 2, pausedSeconds: 7 });
+
+    const none = waitFor(sc, EventTypes.TIME_RECORDED, 1000);
+    const errored = waitFor(tk, 'error', 1000);
+    tk.emit(EventTypes.TIME_RECORD, time({ pauses: -1 }));
+    expect(await none).toBeNull();
+    expect(await errored).not.toBeNull();
+  });
+
   test('a judge who is not the Time Keeper cannot record a time', async () => {
     const judge = await createJudge({ judgeNo: 2, judgeType: 'Judge 1', username: 'notk' });
     const scorer = await createJudge({ judgeNo: 6, judgeType: 'Scorer', username: 'sc2' });
