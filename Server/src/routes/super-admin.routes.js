@@ -38,6 +38,15 @@ function createSuperAdminRoutes(container) {
   router.post('/competitions/:id/admins', controller.assignAdminToCompetition);
   router.delete('/competitions/:id/admins/:adminId', controller.removeAdminFromCompetition);
   router.get('/stats', controller.getSystemStats);
+  // Invite-only meets (user rule 2026-12-14): the super admin names the meet.
+  router.get('/invited-coaches', query('competitionId').isMongoId(), handleValidationErrors,
+    container.resolve('adminController').getInvitedCoaches);
+  router.put('/invited-coaches',
+    body('competitionId').isMongoId(),
+    body('coachIds').isArray({ max: 5000 }).withMessage('coachIds must be a list'),
+    body('coachIds.*').isMongoId().withMessage('Each coach id must be valid'),
+    handleValidationErrors,
+    container.resolve('adminController').setInvitedCoaches);
   router.get('/dashboard', controller.getSuperAdminDashboard);
   router.get('/transactions', controller.getTransactions);
   

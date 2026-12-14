@@ -1704,6 +1704,25 @@ function buildPaths() {
     responses: { 200: ok('Rankings', { type: 'array', items: {} }), ...VALIDATION_ERROR },
   }));
 
+  const invitedCoachesBody = inline({
+    level: S.str, inviteOnly: S.bool,
+    invited: { type: 'array', items: S.id },
+    entered: { type: 'array', items: S.id },
+    coaches: { type: 'array', items: inline({ _id: S.id, name: S.str, email: S.str, teams: { type: 'array', items: S.str } }) },
+  });
+  add('/api/admin/invited-coaches', 'get', op({
+    tag: 'Competitions', roles: 'admin, superadmin', competitionContext: true, operationId: 'adminGetInvitedCoaches',
+    summary: 'The meet\'s invited coaches, and every coach to pick from',
+    description: 'State, National and International meets are invite-only: only invited coaches, and coaches already entered, see and enter them.',
+    responses: { 200: ok('Invite list', invitedCoachesBody), ...NOT_FOUND },
+  }));
+  add('/api/admin/invited-coaches', 'put', op({
+    tag: 'Competitions', roles: 'admin, superadmin', competitionContext: true, operationId: 'adminSetInvitedCoaches',
+    summary: 'Replace the meet\'s invited coaches',
+    requestBody: jsonBody(inline({ coachIds: { type: 'array', items: S.id, maxItems: 5000 } }, ['coachIds'])),
+    responses: { 200: ok('Saved', inline({ invited: { type: 'array', items: S.id } })), ...VALIDATION_ERROR, ...NOT_FOUND },
+  }));
+
   add('/api/admin/lots', 'get', op({
     tag: 'Running order', roles: 'admin, superadmin', competitionContext: true, operationId: 'adminGetLots',
     summary: 'The running order for a category',
@@ -2429,6 +2448,17 @@ function buildPaths() {
     operationId: 'superAdminStartAgeGroupAlias', summary: 'Open a category for scoring (alias)',
     requestBody: jsonBody(inline({ competitionId: S.id, ...categoryBody })),
     responses: { 200: ok('Started'), ...VALIDATION_ERROR },
+  });
+
+  sa('/api/superadmin/invited-coaches', 'get', {
+    tag: 'Competitions', operationId: 'superAdminGetInvitedCoaches', summary: 'A meet\'s invited coaches',
+    parameters: [queryParam('competitionId', S.id, 'Competition id', true)],
+    responses: { 200: ok('Invite list', invitedCoachesBody), ...VALIDATION_ERROR, ...NOT_FOUND },
+  });
+  sa('/api/superadmin/invited-coaches', 'put', {
+    tag: 'Competitions', operationId: 'superAdminSetInvitedCoaches', summary: 'Replace a meet\'s invited coaches',
+    requestBody: jsonBody(inline({ competitionId: S.id, coachIds: { type: 'array', items: S.id, maxItems: 5000 } }, ['competitionId', 'coachIds'])),
+    responses: { 200: ok('Saved', inline({ invited: { type: 'array', items: S.id } })), ...VALIDATION_ERROR, ...NOT_FOUND },
   });
 
   sa('/api/superadmin/lots', 'get', {

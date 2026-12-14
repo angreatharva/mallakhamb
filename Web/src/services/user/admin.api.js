@@ -18,6 +18,10 @@ export const createAdminAPI = (basePath = '/admin') => ({
   login: (data) => api.post(`${basePath}/login`, data),
   getDashboard: () => api.get(`${basePath}/dashboard`),
   getAllTeams: (params) => api.get(`${basePath}/teams`, { params }),
+  // Invite-only meets (State / National / International, user rule 2026-12-14).
+  // An admin's meet is the signed-in one; the super admin names it.
+  getInvitedCoaches: (competitionId) => api.get(`${basePath}/invited-coaches`, { params: { competitionId } }),
+  setInvitedCoaches: (coachIds, competitionId) => api.put(`${basePath}/invited-coaches`, { coachIds, competitionId }),
   getTeamDetails: (teamId, params) => api.get(`${basePath}/teams/${teamId}`, { params }),
   getAllPlayers: (params) => api.get(`${basePath}/players`, { params }),
   getTeamScores: (params) => api.get(`${basePath}/scores/team`, { params }),

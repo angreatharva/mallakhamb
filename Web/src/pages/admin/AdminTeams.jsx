@@ -12,6 +12,7 @@ import { ResponsiveTeamFilters } from '../../components/responsive/ResponsiveFil
 import { Button, Dialog, Heading, StatusTag, TextLink } from '@/components/ui';
 import { blobErrorMessage, fileNameOf, saveBlob } from '@/services/certificates.api';
 import { DarkCard, FadeIn, EmptyState, LoadingState, DarkSearch } from '@/components/admin/AdminKit';
+import InvitedCoachesPanel from '@/components/admin/InvitedCoachesPanel';
 
 const TeamModal = ({ team, onClose }) => (
   <Dialog open={Boolean(team)} onClose={onClose} wide title="Team Details"
@@ -169,6 +170,7 @@ const Teams = () => {
 
   const competitionOptions = competitions.map(c => ({ value: c._id, label: `${c.name}${c.year ? ` (${c.year})` : ''}${c.place ? ` — ${c.place}` : ''}` }));
   const filtersReady = !isSuperAdmin || selectedCompetition;
+  const meetId = isSuperAdmin ? selectedCompetition?.value : currentCompetition?._id;
 
   /** The meet's paid teams with paid-player counts per gender × age group. */
   const handleDownloadEntries = async () => {
@@ -186,6 +188,8 @@ const Teams = () => {
   return (
     <div className="space-y-6">
       <TeamModal team={selectedTeam} onClose={() => setSelectedTeam(null)} />
+      {/* State / National / International meets only; draws nothing otherwise. */}
+      {meetId && <InvitedCoachesPanel api={api} competitionId={String(meetId)} />}
       <FadeIn>
         <DarkCard className="p-6">
           <p className="type-tag mt-0 mb-2 text-accent-fg">Teams Management</p>

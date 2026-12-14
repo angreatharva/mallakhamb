@@ -97,7 +97,7 @@ function createCoachController(container) {
 
     /** @route GET /api/coach/competitions/open */
     getOpenCompetitions: asyncHandler(async (req, res) => {
-      const competitions = await coachService.getOpenCompetitions();
+      const competitions = await coachService.getOpenCompetitions(teamCoachOf(req));
       res.json({ success: true, data: competitions });
     }),
 

@@ -17,6 +17,15 @@ const competitionSchema = new mongoose.Schema({
       message: `Level must be ${LEVELS_SENTENCE}`
     }
   },
+  /*
+   * State / National / International meets are by invitation (user rule
+   * 2026-12-14): only these coaches — and coaches already entered — may see
+   * and enter the meet. Ignored at other levels. See coach-invite.util.
+   */
+  invitedCoaches: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Coach'
+  }],
   competitionTypes: [{
     type: String,
     enum: {

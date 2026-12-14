@@ -521,7 +521,8 @@ class WalkInService {
       this._isCoach(actor) ? {} : { reason: 'TEAM_SUBMITTED' });
     }
     if (!registration) {
-      await this.coachService.registerTeamForCompetition(team._id, competitionId, coachId);
+      // An admin at the desk is the invitation; a coach's own paper form is not.
+      await this.coachService.registerTeamForCompetition(team._id, competitionId, coachId, { byDesk: !this._isCoach(actor) });
     }
 
     const [open] = await this.drafts.find(

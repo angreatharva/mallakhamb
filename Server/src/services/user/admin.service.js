@@ -44,6 +44,7 @@ const { isSubmittedRegistration } = require('../../utils/data/team-visibility.ut
 const { apparatusList } = require('../../utils/data/apparatus.util');
 const { ageGenderBreakdown } = require('../../config/payment.config');
 const { pageMeta } = require('../../utils/data/pagination.util');
+const { isInviteOnly } = require('../../utils/competition/coach-invite.util');
 
 class AdminService extends UserService {
   /**
@@ -2073,6 +2074,60 @@ class AdminService extends UserService {
       });
       throw error;
     }
+  }
+
+  // ==================== Invited coaches (user rule 2026-12-14) ====================
+
+  /**
+   * The meet's invite list, and every active coach to pick from (name, email,
+   * team names) — State / National / International meets are invite-only.
+   *
+   * @param {string} competitionId
+   * @returns {Promise<{level: string, inviteOnly: boolean, invited: string[], coaches: Object[]}>}
+   */
+  async getInvitedCoaches(competitionId) {
+    const competition = await this.competitionRepository.findById(competitionId);
+    if (!competition) throw new NotFoundError('Competition');
+    const coaches = await this.coachRepository.find({ isActive: { $ne: false } }, {
+      select: 'firstName lastName email', sort: { firstName: 1, lastName: 1 },
+    });
+    const teams = await this.teamRepository.find({ coach: { $in: coaches.map((c) => c._id) } }, { select: 'name coach' });
+    const teamNames = new Map();
+    for (const t of teams) {
+      const key = String(t.coach);
+      teamNames.set(key, [...(teamNames.get(key) || []), t.name]);
+    }
+    return {
+      level: competition.level,
+      inviteOnly: isInviteOnly(competition),
+      invited: (competition.invitedCoaches || []).map(String),
+      // Coaches already entered stay in without an invite; the screen says so.
+      entered: [...new Set((competition.registeredTeams || []).map((rt) => String(rt.coach?._id || rt.coach)))],
+      coaches: coaches.map((c) => ({
+        _id: String(c._id),
+        name: `${c.firstName || ''} ${c.lastName || ''}`.trim() || c.email,
+        email: c.email,
+        teams: teamNames.get(String(c._id)) || [],
+      })),
+    };
+  }
+
+  /**
+   * Replace the meet's invite list. Ids that are not coaches are dropped.
+   *
+   * @param {string} competitionId
+   * @param {string[]} coachIds
+   * @returns {Promise<{invited: string[]}>}
+   */
+  async setInvitedCoaches(competitionId, coachIds) {
+    const competition = await this.competitionRepository.findById(competitionId);
+    if (!competition) throw new NotFoundError('Competition');
+    const unique = [...new Set((coachIds || []).map(String))];
+    const found = unique.length ? await this.coachRepository.find({ _id: { $in: unique } }, { select: '_id' }) : [];
+    const invited = found.map((c) => c._id);
+    await this.competitionRepository.updateById(competitionId, { invitedCoaches: invited });
+    this.logger.info('Invited coaches set', { competitionId, count: invited.length });
+    return { invited: invited.map(String) };
   }
 
 }

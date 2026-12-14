@@ -779,6 +779,21 @@ function createAdminController(container) {
       res.json({ success: true, data: transaction });
     }),
 
+    /**
+     * @route GET /api/admin/invited-coaches (and /api/superadmin/invited-coaches?competitionId=)
+     * The admin's meet comes from the competition context; the super admin names it.
+     */
+    getInvitedCoaches: asyncHandler(async (req, res) => {
+      const data = await adminService.getInvitedCoaches(req.competitionId || req.query.competitionId);
+      res.json({ success: true, data });
+    }),
+
+    /** @route PUT /api/admin/invited-coaches (and /api/superadmin/invited-coaches) */
+    setInvitedCoaches: asyncHandler(async (req, res) => {
+      const data = await adminService.setInvitedCoaches(req.competitionId || req.body.competitionId, req.body.coachIds);
+      res.json({ success: true, data, message: 'Invited coaches saved' });
+    }),
+
     /** @route GET /api/admin/transactions/summary */
     getPaymentSummary: asyncHandler(async (req, res) => {
       const summary = await adminService.getPaymentSummary(req.competitionId);

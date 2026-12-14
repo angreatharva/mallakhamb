@@ -15,6 +15,7 @@ const {
   AuthorizationError
 } = require('../../errors');
 const { pageMeta } = require('../../utils/data/pagination.util');
+const { coachMayEnter } = require('../../utils/competition/coach-invite.util');
 const { mayActOnCompetition } = require('../../utils/security/competition-access.util');
 const { assertAgeGroup } = require('../../utils/data/age-eligibility.util');
 
@@ -98,6 +99,11 @@ class RegistrationService {
           teamId
         });
         throw new ConflictError('Team is already registered for this competition');
+      }
+
+      // State / National / International: invited coaches only (user rule 2026-12-14).
+      if (!coachMayEnter(competition, coachId)) {
+        throw new AuthorizationError('This competition is by invitation only. Ask the competition office to invite you.');
       }
 
       // Register team

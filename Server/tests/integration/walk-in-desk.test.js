@@ -489,6 +489,8 @@ describe('paper form for a coach (their own team, their own drafts)', () => {
       password: 'CoachPass1', playerDefaultPassword: 'Shivaji2026',
     });
     await service.ensureTeam(admin, coach._id, { name: 'Shivaji Club' });
+    // A State meet is invite-only (user rule 2026-12-14); a coach's own form is no invitation.
+    await Competition.updateOne({ _id: competition._id }, { $set: { invitedCoaches: [coach._id] } });
     const actor = { id: coach._id, userType: 'coach', user: { _id: coach._id } };
     return { service, competition, coach, actor };
   }
@@ -496,6 +498,12 @@ describe('paper form for a coach (their own team, their own drafts)', () => {
   const row = (overrides = {}) => ({
     firstName: 'AARAV', lastName: 'PATIL', dateOfBirth: `${ageYear - 11}-03-14`, gender: 'Male', ageGroup: 'Under12',
     apparatus: ['Pole Mallakhamb'], ...overrides,
+  });
+
+  test('an uninvited coach cannot enter a State meet by their own paper form', async () => {
+    const { service, competition, actor } = await coachSetup();
+    await Competition.updateOne({ _id: competition._id }, { $set: { invitedCoaches: [] } });
+    await expect(service.openDraft(actor, { competitionId: competition._id })).rejects.toThrow(/invitation only/);
   });
 
   test('opens, fills and submits the coach\'s own form; nobody else\'s, and no payment here', async () => {

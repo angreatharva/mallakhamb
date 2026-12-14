@@ -764,6 +764,23 @@ function createAdminRoutes(container) {
     adminController.getAgeGroupStatus
   );
 
+  // ==================== Invited coaches (user rule 2026-12-14) ====================
+  // State / National / International meets are invite-only; the meet's admin
+  // keeps the list. The super admin has the same pair on /api/superadmin.
+
+  router.get('/invited-coaches', authMiddleware, authorize, validateCompetitionContext, adminController.getInvitedCoaches);
+  router.put(
+    '/invited-coaches',
+    authMiddleware,
+    authorize,
+    validateCompetitionContext,
+    requireUnlockedCompetition(),
+    body('coachIds').isArray({ max: 5000 }).withMessage('coachIds must be a list'),
+    body('coachIds.*').isMongoId().withMessage('Each coach id must be valid'),
+    handleValidationErrors,
+    adminController.setInvitedCoaches
+  );
+
   // ==================== Transaction Management ====================
 
   /**

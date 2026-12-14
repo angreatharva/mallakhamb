@@ -33,6 +33,7 @@ const { toCanonicalApparatus } = require('../../utils/data/apparatus.util');
 const { offeredApparatus, hasGenderApparatus } = require('../../utils/data/competition-apparatus.util');
 const { hasRoomInSquad } = require('../../utils/scoring/team-championship.util');
 const { idStr } = require('../../utils/data/objectid.util');
+const { coachMayEnter } = require('../../utils/competition/coach-invite.util');
 const { rosterAtLevelFilter } = require('../../utils/data/player-team.util');
 const {
   calculateTeamPaymentAmount,
@@ -181,14 +182,25 @@ class CoachService extends UserService {
     return created;
   }
 
-  async getOpenCompetitions() {
+  /**
+   * Upcoming meets this coach may enter: a State / National / International
+   * meet only if they are invited or already entered (coach-invite.util).
+   *
+   * @param {*} [coachId] - the team's coach; omitted = no invite filter
+   */
+  async getOpenCompetitions(coachId) {
     if (!this.competitionRepository) {
       return [];
     }
-    return this.competitionRepository.find({ status: 'upcoming', isDeleted: false }, { sort: { startDate: 1 } });
+    const open = await this.competitionRepository.find({ status: 'upcoming', isDeleted: false }, { sort: { startDate: 1 } });
+    return coachId ? open.filter((c) => coachMayEnter(c, coachId)) : open;
   }
 
-  async registerTeamForCompetition(teamId, competitionId, coachId) {
+  /**
+   * @param {{byDesk?: boolean}} [options] - `byDesk`: an admin entering the
+   *   coach at the walk-in desk, which is the invitation itself
+   */
+  async registerTeamForCompetition(teamId, competitionId, coachId, { byDesk = false } = {}) {
     // Validate team belongs to coach
     const team = await this.teamRepository.findById(teamId);
     if (!team) {
@@ -214,6 +226,10 @@ class CoachService extends UserService {
       rt => rt.team.toString() === teamId.toString()
     );
     
+    if (!existingRegistration && !byDesk && !coachMayEnter(competition, coachId)) {
+      throw new AuthorizationError('This competition is by invitation only. Ask the competition office to invite you.');
+    }
+
     if (existingRegistration) {
       this.logger?.info?.('Team already registered for competition', { teamId, competitionId });
       return { 
