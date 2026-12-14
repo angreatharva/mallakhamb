@@ -112,8 +112,12 @@ const ScorerScoring = () => {
    * existed have no apparatus, so this can still be undefined; everything below
    * falls back to the previous squad-derived behaviour when it is.
    */
-  const { selectedTeam, selectedCompetitionType, gender, ageGroup, apparatus: seatApparatus } =
+  const { selectedTeam, selectedCompetitionType, gender, ageGroup, apparatus: seatApparatus, selectedPlayerId } =
     activeSessionData || {};
+  // Competition II / III are individual events (user rule 2026-12-14): the
+  // sheet holds the one athlete tapped on the dashboard, and the server's lock
+  // is per athlete (`scorerLocked` on the row), not per apparatus.
+  const individualFinal = ['competition_2', 'competition_3'].includes(selectedCompetitionType?.value);
 
   /*
    * PER-ATHLETE TIME LOCKS (user rule 2026-11-07).
@@ -340,7 +344,10 @@ const ScorerScoring = () => {
           ? [apparatusKey(seatApparatus)]
           : [...new Set((currentPlayers || []).map(p => apparatusKey(p.apparatus)))];
         const lockedHere = onScreen.length > 0 && onScreen.every(a => lockedSet.has(a));
-        setIsLocked(!!scoreMetadata.isLocked || lockedHere);
+        const athletesLocked = individualFinal && (currentPlayers || []).length > 0
+          && currentPlayers.every((p) => teamData.scores.some((s) => s.scorerLocked
+            && String(s.playerId) === String(p.playerId) && apparatusKey(s.apparatus) === apparatusKey(p.apparatus)));
+        setIsLocked(!!scoreMetadata.isLocked || lockedHere || athletesLocked);
         setExistingScoreId(scoreMetadata._id);
         if (scoreMetadata.timeKeeper) setTimeKeeper(scoreMetadata.timeKeeper);
         if (scoreMetadata.scorer) setScorer(scoreMetadata.scorer);
@@ -465,6 +472,7 @@ const ScorerScoring = () => {
         ageGroup: selectedAgeGroup.value,
         competitionType: selectedCompetitionType?.value,
         apparatus: seatApparatus,
+        playerId: individualFinal ? selectedPlayerId : undefined,
       });
       setPlayers(teamPlayers);
 
@@ -998,7 +1006,8 @@ const ScorerScoring = () => {
       const onScreen = seatApparatus
         ? [apparatusKey(seatApparatus)]
         : [...new Set(players.map(p => apparatusKey(p.apparatus)))];
-      setIsLocked(!!responseLocked || (onScreen.length > 0 && onScreen.every(a => lockedSet.has(a))));
+      setIsLocked(!!responseLocked || (individualFinal && shouldLock)
+        || (onScreen.length > 0 && onScreen.every(a => lockedSet.has(a))));
       setExistingScoreId(scoreId);
 
       toast.success(

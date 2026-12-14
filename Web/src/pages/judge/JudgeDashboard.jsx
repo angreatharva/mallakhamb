@@ -594,7 +594,8 @@ const JudgeDashboard = () => {
       });
   };
 
-  const handleTeamSelect = (team) => {
+  // `playerId`: Competition II / III open one athlete, not the squad (user rule 2026-12-14).
+  const handleTeamSelect = (team, playerId) => {
     const gender = selectedGender || judgeInfo.gender;
     const ageGroup = selectedAgeGroup || judgeInfo.ageGroup;
     
@@ -646,6 +647,7 @@ const JudgeDashboard = () => {
       navigate('/judge/scoring', {
         state: {
           selectedTeam: team,
+          selectedPlayerId: playerId,
           selectedCompetitionType: competitionTypeObj,
           apparatus: selectedApparatus,
           gender,
@@ -659,6 +661,7 @@ const JudgeDashboard = () => {
       navigate(`/judge/scoring`, {
         state: {
           selectedTeam: team,
+          selectedPlayerId: playerId,
           selectedCompetitionType: competitionTypeObj,
           apparatus: selectedApparatus,
           gender: gender,
@@ -795,8 +798,8 @@ const JudgeDashboard = () => {
    * Competition II / III are about the PLAYER, not the team (owner,
    * 2026-10-29; docs/archive/qualification-plan.md): after the category, the judge
    * sees the finalists themselves, in running order, each with a small team
-   * tag. Tapping one opens their slip (a Scorer or Time Keeper gets that
-   * player's team sheet, which holds only the team's finalists).
+   * tag. Tapping one opens their slip (a Scorer or Time Keeper gets a sheet
+   * with that one athlete — never their teammates, user rule 2026-12-14).
    */
   const isFinal = selectedCompetitionType === 'competition_2' || selectedCompetitionType === 'competition_3';
   const finalists = isFinal
@@ -823,7 +826,7 @@ const JudgeDashboard = () => {
     });
     const recorder = heldHere.includes('Scorer') || heldHere.includes('Time Keeper')
       || (heldHere.length === 0 && RECORDER_ROLES.includes(judgeInfo?.judgeType));
-    if (recorder) { handleTeamSelect(team); return; }
+    if (recorder) { handleTeamSelect(team, entry.player._id); return; }
     if (entry.isFinalized) {
       toast.success(entry.isAbsent
         ? `${entry.player.firstName} ${entry.player.lastName} was marked absent by the Senior Judge (0.00)`

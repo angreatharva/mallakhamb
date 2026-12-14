@@ -116,6 +116,17 @@ describe('buildScorerRows', () => {
 
     expect(rows.map((r) => r.name)).toEqual(['Atharva Angre']);
   });
+
+  it('Competition II / III: only the athlete tapped, never the teammates', () => {
+    const finals = { competition_1: ['Pole Mallakhamb'], competition_2: ['Pole Mallakhamb'] };
+    const rows = buildScorerRows(forCategory({
+      team: team([athlete('a1', 'Atharva', finals), athlete('a2', 'Preetesh', finals)]),
+      competitionType: 'competition_2',
+      apparatus: 'Pole Mallakhamb',
+      playerId: 'a2',
+    }));
+    expect(rows.map((r) => r.name)).toEqual(['Preetesh Angre']);
+  });
 });
 
 // User rule 2026-11-11: the Scorer's Lock & Submit waits for the Senior Judge.

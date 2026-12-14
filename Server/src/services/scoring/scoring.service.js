@@ -505,6 +505,8 @@ class ScoringService {
         // not reopen anything: `saveScores` refuses a write naming a locked
         // apparatus whatever `isLocked` says.
         lockedApparatus: [],
+        // …and the Competition II / III per-athlete locks.
+        'playerScores.$[].scorerLocked': false,
         updatedAt: new Date()
       });
 
@@ -1097,6 +1099,8 @@ class ScoringService {
           // again (published-score.util reads `isFinalized`). An athlete marked
           // ABSENT stays final: only a per-athlete unlock clears that.
           'playerScores.$[open].isFinalized': false,
+          // The Competition II / III per-athlete locks, absent rows included.
+          'playerScores.$[].scorerLocked': false,
           unlockedBy: adminId,
           unlockedAt: new Date()
         },
@@ -1164,6 +1168,7 @@ class ScoringService {
     const rowApparatus = apparatusKey(row.apparatus);
     row.isFinalized = false;
     row.finalizedAt = undefined;
+    row.scorerLocked = false;
     // Reopening an athlete marked absent un-marks them: the panel scores the
     // performance afresh (user rule 2026-11-15).
     if (row.isAbsent) {
@@ -1271,7 +1276,7 @@ class ScoringService {
       throw new AuthorizationError("Only the Senior Judge of this panel can unlock a judge's edits");
     }
     const rowApparatus = apparatusKey(row.apparatus);
-    if (row.isFinalized || doc.isLocked
+    if (row.isFinalized || doc.isLocked || row.scorerLocked
       || (doc.lockedApparatus || []).some((a) => apparatusKey(a) === rowApparatus)) {
       throw new ConflictError("This athlete's scores are already submitted and locked");
     }
@@ -1358,7 +1363,7 @@ class ScoringService {
         { competition: competitionId, ageGroup },
         // `lockedApparatus` cleared for the same reason as the single-score
         // unlocks: it is what `saveScores` refuses writes on.
-        { isLocked: false, lockedApparatus: [], unlockedBy: adminId, unlockedAt: new Date() }
+        { isLocked: false, lockedApparatus: [], 'playerScores.$[].scorerLocked': false, unlockedBy: adminId, unlockedAt: new Date() }
       );
 
       this.logger.info('Scores unlocked', { competitionId, ageGroup, adminId });
@@ -1730,6 +1735,20 @@ class ScoringService {
         ? toCompetitionTypeDisplay(scoreData.competitionType)
         : 'Competition I';
 
+      // Competition II / III are individual events: the Scorer's lock is per
+      // athlete (`scorerLocked` on the row), so a teammate who has not
+      // performed yet stays open (user rule 2026-12-14).
+      const perAthleteLock = competitionTypeKey !== 'Competition I';
+      /** Mark the rows this write sent as locked by the Scorer. */
+      const stampAthleteLocks = (rows) => {
+        if (!(perAthleteLock && scoreData.isLocked)) return rows;
+        for (const ps of processedPlayerScores) {
+          const i = findSquadPlace(rows, ps);
+          if (i >= 0) rows[i].scorerLocked = true;
+        }
+        return rows;
+      };
+
       // The full document identity, matching the unique index on Score.
       const scoreIdentity = {
         teamId: scoreData.teamId,
@@ -2052,6 +2071,18 @@ class ScoringService {
             `Scores for ${blocked.join(', ')} are locked and cannot be modified`
           );
         }
+        // Competition II / III: the athlete the Scorer locked, and only them.
+        const athleteBlocked = processedPlayerScores
+          .filter((ps) => {
+            const i = findSquadPlace(existingScore?.playerScores || [], ps);
+            return i >= 0 && existingScore.playerScores[i].scorerLocked === true;
+          })
+          .map((ps) => ps.playerName || 'this athlete');
+        if (athleteBlocked.length > 0) {
+          throw new ValidationError(
+            `Scores for ${athleteBlocked.join(', ')} are locked and cannot be modified`
+          );
+        }
 
         /*
          * A Scorer's Lock & Submit waits for the Senior Judge (user rule
@@ -2087,7 +2118,7 @@ class ScoringService {
          * sent — not the document.
          */
         const lockedAfter = new Set(lockedAlready);
-        if (scoreData.isLocked) {
+        if (scoreData.isLocked && !perAthleteLock) {
           for (const ps of processedPlayerScores) lockedAfter.add(apparatusKey(ps.apparatus));
         }
         scoreDocData.lockedApparatus = [...lockedAfter];
@@ -2103,7 +2134,7 @@ class ScoringService {
          * published results read `lockedApparatus` alongside it.
          */
         if (existingScore) {
-          scoreDocData.playerScores = buildMergedPlayerScores(existingScore);
+          scoreDocData.playerScores = stampAthleteLocks(buildMergedPlayerScores(existingScore));
           scoreDocData.isLocked = existingScore.isLocked;
 
           /*
@@ -2195,6 +2226,7 @@ class ScoringService {
               finalizedAt: ps.finalizedAt || new Date(),
             }));
           }
+          scoreDocData.playerScores = stampAthleteLocks([...scoreDocData.playerScores]);
 
           try {
             savedScore = await this.scoreRepository.create(scoreDocData);

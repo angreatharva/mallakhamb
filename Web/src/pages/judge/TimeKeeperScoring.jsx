@@ -61,7 +61,7 @@ const TimeKeeperScoring = () => {
     }
   }, [location.state]);
 
-  const { selectedTeam, selectedCompetitionType, gender, ageGroup, apparatus } = session || {};
+  const { selectedTeam, selectedCompetitionType, gender, ageGroup, apparatus, selectedPlayerId } = session || {};
   const compType = selectedCompetitionType?.value || selectedCompetitionType;
   const [judgeInfo] = useState(readJudge);
 
@@ -81,9 +81,11 @@ const TimeKeeperScoring = () => {
     }
   }, [judgeInfo, selectedTeam, gender, ageGroup, isTimeKeeper, navigate]);
 
+  // Competition II / III: only the athlete tapped on the dashboard (user rule 2026-12-14).
+  const onePlayer = ['competition_2', 'competition_3'].includes(compType) ? selectedPlayerId : undefined;
   const squadRows = useMemo(() => (selectedTeam ? buildScorerRows({
-    team: selectedTeam, gender, ageGroup, competitionType: compType, apparatus,
-  }) : []), [selectedTeam, gender, ageGroup, compType, apparatus]);
+    team: selectedTeam, gender, ageGroup, competitionType: compType, apparatus, playerId: onePlayer,
+  }) : []), [selectedTeam, gender, ageGroup, compType, apparatus, onePlayer]);
   // In running order, and re-sorted live when the Senior Judge or Scorer
   // re-sequences (bug 2026-11-09: this list ignored the order).
   const orderCategory = useMemo(() => ({

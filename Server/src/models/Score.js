@@ -148,6 +148,16 @@ const playerScoreSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  /*
+   * Competition II / III are individual events (user rule 2026-12-14): the
+   * Scorer locks ONE athlete at a time, so a teammate performing later stays
+   * open. Comp I keeps the per-apparatus `lockedApparatus` on the document.
+   * Published results count a row with this set as locked (published-score.util).
+   */
+  scorerLocked: {
+    type: Boolean,
+    default: false
+  },
   // Set when Senior Judge completes Final Submit for this player (panel locked).
   isFinalized: {
     type: Boolean,

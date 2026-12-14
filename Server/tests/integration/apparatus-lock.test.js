@@ -195,3 +195,67 @@ describe('published results', () => {
     expect(await published()).toEqual([]);
   });
 });
+
+/*
+ * Competition II / III are individual events (user rule 2026-12-14). Two
+ * finalists from one team share a Score document; the Scorer locking the first
+ * must not freeze the second, who has not performed yet.
+ */
+describe('Competition II / III: the Scorer locks one athlete', () => {
+  const MATE = oid();
+  let scoring;
+  let publicService;
+
+  beforeEach(() => {
+    scoring = buildScoring();
+    publicService = buildPublic();
+  });
+
+  const finalSheet = (playerId, name, { lock = false, score = 8 } = {}) => ({
+    ...sheetFor('Pole Mallakhamb', { lock, score }),
+    competitionType: 'Competition II',
+    playerScores: [{
+      playerId, playerName: name, apparatus: 'Pole Mallakhamb', time: '01:30',
+      judgeScores: { seniorJudge: score, judge1: score, judge2: score },
+    }],
+  });
+  const finalDoc = () => Score.findOne({ teamId: TEAM, competition: COMPETITION, competitionType: 'Competition II' }).lean();
+  const rowOf = (doc, id) => doc.playerScores.find((ps) => String(ps.playerId) === String(id));
+
+  it('locks the athlete, not the apparatus, and the teammate stays open', async () => {
+    await scoring.saveScores(finalSheet(PLAYER, 'First', { lock: true, score: 7.5 }));
+    let doc = await finalDoc();
+    expect(doc.lockedApparatus).toEqual([]);
+    expect(rowOf(doc, PLAYER).scorerLocked).toBe(true);
+
+    await expect(scoring.saveScores(finalSheet(MATE, 'Second', { score: 8.2 }))).resolves.toBeDefined();
+    await expect(scoring.saveScores(finalSheet(PLAYER, 'First', { score: 9.9 }))).rejects.toThrow(/First.*locked/);
+
+    doc = await finalDoc();
+    expect(rowOf(doc, MATE).judgeScores.seniorJudge).toBe(8.2);
+    expect(rowOf(doc, MATE).scorerLocked).toBe(false);
+    expect(rowOf(doc, PLAYER).judgeScores.seniorJudge).toBe(7.5);
+  });
+
+  it('publishes the locked athlete at once and holds the teammate back', async () => {
+    await scoring.saveScores(finalSheet(PLAYER, 'First', { lock: true }));
+    await scoring.saveScores(finalSheet(MATE, 'Second'));
+    const rows = (await publicService.getPublicScores(String(COMPETITION), {}))
+      .flatMap((s) => s.playerScores).map((ps) => String(ps.playerId));
+    expect(rows).toEqual([String(PLAYER)]);
+  });
+
+  it('an admin unlock clears the athlete lock', async () => {
+    await scoring.saveScores(finalSheet(PLAYER, 'First', { lock: true }));
+    await scoring.unlockScore((await finalDoc())._id);
+    expect(rowOf(await finalDoc(), PLAYER).scorerLocked).toBe(false);
+    await expect(scoring.saveScores(finalSheet(PLAYER, 'First', { score: 9 }))).resolves.toBeDefined();
+  });
+
+  it('Competition I still locks the apparatus', async () => {
+    await scoring.saveScores(sheetFor('Pole Mallakhamb', { lock: true }));
+    const doc = await stored();
+    expect(doc.lockedApparatus).toEqual(['Pole Mallakhamb']);
+    expect(rowFor(doc, 'Pole Mallakhamb').scorerLocked).toBe(false);
+  });
+});

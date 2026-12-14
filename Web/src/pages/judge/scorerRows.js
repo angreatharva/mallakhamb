@@ -30,13 +30,16 @@ import { ageMatches } from '@/hooks/useAgeGroups';
  * @param {string} args.ageGroup
  * @param {string} [args.competitionType] - slug, e.g. `competition_1`
  * @param {string} [args.apparatus] - the Scorer's seat; unset means all
+ * @param {string} [args.playerId] - Competition II / III are individual events:
+ *   only this athlete (user rule 2026-12-14); unset means the whole squad
  * @returns {Array<Object>} rows, in squad order
  */
-export function buildScorerRows({ team, gender, ageGroup, competitionType, apparatus }) {
+export function buildScorerRows({ team, gender, ageGroup, competitionType, apparatus, playerId }) {
   const wanted = apparatus ? apparatusKey(apparatus) : null;
 
   return (team?.players || [])
     .filter((pe) => entryGender(pe) === gender && ageMatches(pe.ageGroup, ageGroup))
+    .filter((pe) => !playerId || String(pe.player?._id) === String(playerId))
     .flatMap((pe) => {
       const entered = apparatusFor(pe, competitionType);
       // An athlete with no apparatus recorded still gets one row, judged on

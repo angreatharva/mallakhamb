@@ -6,7 +6,8 @@
  *
  *   1. the Senior Judge's Final Submit, which sets `isFinalized` on that
  *      athlete's row, and
- *   2. the Scorer's "Save & Lock" for that APPARATUS (`lockedApparatus`), or
+ *   2. the Scorer's "Save & Lock" for that APPARATUS (`lockedApparatus`), for
+ *      that ATHLETE in Competition II / III (`playerScores.scorerLocked`), or
  *      the admin's whole-sheet freeze (`isLocked`).
  *
  * The public results board and the profile stats both read through here, so a
@@ -27,7 +28,11 @@ const { apparatusKey } = require('../../config/cop-rules');
  * @returns {Object}
  */
 function publishedScoreQuery(criteria = {}) {
-  const gate = { $or: [{ isLocked: true }, { 'lockedApparatus.0': { $exists: true } }] };
+  const gate = { $or: [
+    { isLocked: true },
+    { 'lockedApparatus.0': { $exists: true } },
+    { 'playerScores.scorerLocked': true },
+  ] };
   if (!criteria.$or) return { ...criteria, ...gate };
   const { $and = [], ...rest } = criteria;
   return { ...rest, $and: [...$and, gate] };
@@ -48,7 +53,7 @@ function publishedPlayerScores(scoreDoc) {
   const rows = (scoreDoc.playerScores || []).filter((ps) => ps && ps.isFinalized === true);
   if (scoreDoc.isLocked) return rows;
   const published = new Set((scoreDoc.lockedApparatus || []).map(apparatusKey));
-  return rows.filter((ps) => published.has(apparatusKey(ps.apparatus)));
+  return rows.filter((ps) => ps.scorerLocked === true || published.has(apparatusKey(ps.apparatus)));
 }
 
 module.exports = {

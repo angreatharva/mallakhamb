@@ -389,6 +389,8 @@ describe('publicService.getPublicScores — the /scores results page', () => {
     expect(query.$or).toEqual([
       { isLocked: true },
       { 'lockedApparatus.0': { $exists: true } },
+      // Competition II / III: the Scorer locks one athlete (user rule 2026-12-14).
+      { 'playerScores.scorerLocked': true },
     ]);
   });
 });
