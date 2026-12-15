@@ -734,7 +734,7 @@ const UnifiedDashboard = ({ routePrefix: routePrefixProp }) => {
         role={isSuperAdmin ? 'superadmin' : 'admin'}
         nav={navItems}
         navLabel={`${isSuperAdmin ? 'Super admin' : 'Admin'} navigation`}
-        navFrom={isSuperAdmin ? 'row' : 'xl'}
+        navFrom="row"
         compactBrand
         homeTo={`${routePrefix}/dashboard`}
         extra={!isSuperAdmin ? <CompetitionSelector userType={storagePrefix} /> : null}
