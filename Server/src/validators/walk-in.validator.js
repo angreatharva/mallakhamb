@@ -95,7 +95,17 @@ const unlockTeam = () => [
   body('reason').trim().isLength({ min: 5, max: 300 }).withMessage('Give a reason (5 to 300 characters)'),
 ];
 
+/** The sheet is the raw body; the meet and the admin's answers ride in the query. */
+const excelTeams = () => [
+  objectId('competitionId', 'query'),
+  query('choices').optional().isString().isLength({ max: 6000 }).isJSON().withMessage('choices must be JSON'),
+  query('expect').optional().isHexadecimal().isLength({ max: 64 }),
+  query('team').optional().isString().isLength({ max: 254 }),
+  query('fileName').optional().isString().isLength({ max: 200 }),
+];
+
 module.exports = {
+  excelTeams,
   draftId,
   coachId,
   teamStatus,

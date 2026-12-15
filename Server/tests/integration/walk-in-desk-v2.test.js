@@ -235,20 +235,23 @@ describe('desk: unlock a submitted team', () => {
 });
 
 describe('desk: Excel', () => {
+  /** An MKXL1 file (desk v2's two-sheet template, still read). */
   async function filled(rows, coach = {}) {
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(await new WalkInExcelService().template());
-    const c = wb.getWorksheet('Coach');
-    L.COACH_FIELDS.forEach((f, i) => { if (coach[f.key]) c.getRow(i + 1).getCell(2).value = coach[f.key]; });
-    const p = wb.getWorksheet('Players');
+    const p = wb.addWorksheet('Players');
+    p.getRow(1).values = L.PLAYER_COLUMNS.map((c) => c.header);
+    p.getCell('Z1').value = L.TEMPLATE_VERSION;
+    const c = wb.addWorksheet('Coach');
+    L.COACH_FIELDS.forEach((f, i) => { c.getRow(i + 1).getCell(1).value = f.label; if (coach[f.key]) c.getRow(i + 1).getCell(2).value = coach[f.key]; });
     rows.forEach((values, i) => { p.getRow(i + 2).values = values; });
     return Buffer.from(await wb.xlsx.writeBuffer());
   }
 
-  test('the template reads back empty, with the version and headers it was written with', async () => {
+  test('the template (MKXL2) reads back empty, with every heading the reader needs', async () => {
     const parsed = await new WalkInExcelService().parse(await new WalkInExcelService().template());
     expect(parsed.rows).toEqual([]);
-    expect(parsed.errors).toEqual([expect.objectContaining({ message: 'The Players sheet has no players' })]);
+    expect(parsed.errors).toEqual([expect.objectContaining({ message: 'The sheet has no players' })]);
+    expect((await filled([])).length).toBeGreaterThan(0);
   });
 
   test('reads rows, reports bad cells by Excel row, and refuses a changed or foreign file', async () => {

@@ -331,6 +331,7 @@ function bootstrap() {
     teamReopenService: c.resolve('teamReopenService'),
     excelService: c.resolve('walkInExcelService'),
     auditLogRepository: c.resolve('auditLogRepository'),
+    otpService: c.resolve('otpService'),
     ocrClient: c.resolve('ocrClient'),
     config: c.resolve('config'),
     logger: c.resolve('logger'),

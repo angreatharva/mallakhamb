@@ -51,10 +51,14 @@ function createWalkInRoutes(container) {
   router.get('/form', controller.formPdf);
 
   // The Excel template, and reading a filled one (nothing is saved by /parse).
-  const excelBody = express.raw({ type: [EXCEL_TYPE, 'application/octet-stream'], limit: EXCEL_LIMIT });
+  const excelBody = express.raw({ type: [EXCEL_TYPE, 'application/octet-stream', 'text/csv', 'application/vnd.ms-excel'], limit: EXCEL_LIMIT });
   router.get('/excel-template', controller.excelTemplate);
   router.post('/excel/parse', userRateLimit, excelBody, controller.parseExcel);
   router.post('/drafts/:draftId/excel', userRateLimit, excelBody, check(v.draftId()), controller.importExcel);
+  // Several teams in one sheet: preview (saves nothing), import, report (no passwords).
+  router.post('/excel/preview', userRateLimit, excelBody, check(v.excelTeams()), controller.previewExcel);
+  router.post('/excel/start', userRateLimit, excelBody, check(v.excelTeams()), controller.startExcel);
+  router.post('/excel/report', userRateLimit, excelBody, check(v.excelTeams()), controller.excelReport);
 
   router.get('/drafts', check(v.competitionInQuery()), controller.listDrafts);
   router.post('/drafts', check(v.openDraft()), controller.openDraft);

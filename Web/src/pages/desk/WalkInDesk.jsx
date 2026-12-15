@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { FileDown, FileSpreadsheet, RotateCcw, Trash2 } from 'lucide-react';
+import { FileDown, FileSpreadsheet, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { deskAPI } from '@/services/user/desk.api';
 import { useCompetition } from '@/contexts/CompetitionContext';
 import { logger } from '@/infrastructure/logger';
@@ -8,6 +8,7 @@ import {
   Button, ConfirmDialog, EmptyState, Heading, Notice, Panel, SearchSelect, Spinner, StatusTag,
 } from '@/components/ui';
 import DeskCoachStep from './DeskCoachStep';
+import DeskExcelImport from './DeskExcelImport';
 import DeskFormStep from './DeskFormStep';
 import DeskPayStep from './DeskPayStep';
 import DeskSlip from './DeskSlip';
@@ -45,6 +46,10 @@ const WalkInDesk = () => {
   // An Excel file chosen on the coach step, imported once the form opens.
   const [excelFile, setExcelFile] = useState(null);
   const [templating, setTemplating] = useState(false);
+  // "Import teams from Excel": the sheet, the admin's answers, its preview and
+  // the import's result — kept here so the teams list survives opening a form.
+  const [bulk, setBulk] = useState(null);
+  const bulkInput = useRef(null);
 
   useEffect(() => {
     deskAPI.openMeets()
@@ -92,6 +97,30 @@ const WalkInDesk = () => {
     }
   };
 
+  const onBulkFile = (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (file) { setDraft(null); setLocked(null); setBulk({ file, choices: {} }); }
+  };
+
+  /** After unlocking a team from the sheet: add its rows, then open its form. */
+  const unlockedFromSheet = async () => {
+    const team = bulk.unlocking;
+    setOpening(true);
+    try {
+      const res = await deskAPI.startExcel(meetId, bulk.file, { choices: bulk.choices, team: team.key });
+      const done = res.data?.data?.teams?.[0];
+      setBulk((b) => ({ ...b, unlocking: null, result: { teams: b.result.teams.map((t) => (t.key === done.key ? done : t)) } }));
+      setLocked(null);
+      if (done?.draftId) setDraft((await deskAPI.getDraft(done.draftId)).data?.data);
+      else toast.error(done?.reason || 'Could not add the team’s players');
+    } catch (error) {
+      toast.error(errorText(error, 'Could not add the team’s players'));
+    } finally {
+      setOpening(false);
+    }
+  };
+
   const openFor = async (coach) => {
     setOpening(true);
     try {
@@ -124,6 +153,14 @@ const WalkInDesk = () => {
   };
 
   const finish = () => {
+    // From a sheet: back to its list of teams.
+    if (bulk?.result) {
+      setDraft(null);
+      setLocked(null);
+      setBulk((b) => ({ ...b, result: { ...b.result } }));
+      loadDrafts();
+      return;
+    }
     setDraft(null);
     setLocked(null);
     setExcelFile(null);
@@ -162,13 +199,16 @@ const WalkInDesk = () => {
               label="Competition"
               value={meetId}
               disabled={Boolean(draft)}
-              onChange={(v) => { setMeetId(v); setDraft(null); setLocked(null); }}
+              onChange={(v) => { setMeetId(v); setDraft(null); setLocked(null); setBulk(null); }}
               placeholder="Choose a competition"
               options={meets.map((m) => ({ value: String(m._id), label: `${m.name}${m.isLate ? ' · late fee' : ''}` }))}
             />
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button variant="line" icon={FileDown} loading={printing} onClick={printForm}>Print blank form</Button>
               <Button variant="line" icon={FileSpreadsheet} loading={templating} onClick={excelTemplate}>Excel template</Button>
+              <Button variant="line" icon={Upload} disabled={!meetId || Boolean(draft)} onClick={() => bulkInput.current?.click()}>Import teams from Excel</Button>
+              <input ref={bulkInput} type="file" className="sr-only" tabIndex={-1} aria-hidden="true" data-testid="bulk-excel-input"
+                accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" onChange={onBulkFile} />
             </div>
           </div>
           {meet && (
@@ -197,14 +237,26 @@ const WalkInDesk = () => {
         </Panel>
       )}
 
-      {meetId && !draft && !locked && (
+      {meetId && !draft && !locked && bulk && (
+        <DeskExcelImport
+          competitionId={meetId}
+          bulk={bulk}
+          onBulk={setBulk}
+          onOpen={resume}
+          onUnlock={(team) => { setBulk((b) => ({ ...b, unlocking: team })); setLocked(team.coach); }}
+          onClose={() => { setBulk(null); loadDrafts(); }}
+        />
+      )}
+
+      {meetId && !draft && !locked && !bulk && (
         opening
           ? <div className="py-8 flex justify-center"><Spinner label="Starting the form" /></div>
           : <DeskCoachStep key={coachKey} onReady={openFor} onExcel={setExcelFile} />
       )}
 
       {meetId && !draft && locked && (
-        <DeskTeamStatusStep competitionId={meetId} coach={locked} onUnlocked={openFor} onBack={finish} />
+        <DeskTeamStatusStep competitionId={meetId} coach={locked} onUnlocked={bulk?.unlocking ? unlockedFromSheet : openFor}
+          onBack={() => { setBulk((b) => (b ? { ...b, unlocking: null } : b)); finish(); }} />
       )}
 
       {draft && (
@@ -220,7 +272,10 @@ const WalkInDesk = () => {
         <DeskFormStep draft={draft} ocr={ocr} onDraft={setDraft} excelFile={excelFile} onExcelUsed={() => setExcelFile(null)} />
       )}
       {draft?.status === 'submitted' && <DeskPayStep draft={draft} onDraft={setDraft} />}
-      {draft?.status === 'paid' && <DeskSlip draftId={String(draft._id)} onDone={finish} />}
+      {draft?.status === 'paid' && <DeskSlip draftId={String(draft._id)} onDone={finish} doneLabel={bulk?.result ? 'Back to the teams' : 'Next coach'} />}
+      {draft && bulk?.result && draft.status !== 'paid' && (
+        <div><Button variant="ghost" onClick={finish}>Back to the teams from {bulk.file.name}</Button></div>
+      )}
 
       <ConfirmDialog open={discarding} onClose={() => setDiscarding(false)} onConfirm={discard}
         title="Discard this form?" confirmText="Discard" tone="danger">

@@ -66,6 +66,26 @@ function createWalkInController(container) {
       ok(res, await service().importExcel(actorOf(req), req.params.draftId, req.body, { fileName: typeof req.query.fileName === 'string' ? req.query.fileName : undefined }));
     }),
 
+    previewExcel: asyncHandler(async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      ok(res, await service().previewExcel(actorOf(req), req.query.competitionId, req.body, req.query.choices));
+    }),
+
+    startExcel: asyncHandler(async (req, res) => {
+      res.set('Cache-Control', 'no-store');
+      ok(res, await service().startExcel(actorOf(req), req.query.competitionId, req.body, {
+        choices: req.query.choices, expect: req.query.expect, team: req.query.team, fileName: req.query.fileName,
+      }));
+    }),
+
+    excelReport: asyncHandler(async (req, res) => {
+      const file = await service().excelReport(actorOf(req), req.query.competitionId, req.body, req.query.choices);
+      res.set('Cache-Control', 'no-store');
+      res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.set('Content-Disposition', 'attachment; filename="mallakhamb-import-report.xlsx"');
+      res.send(file);
+    }),
+
     formPdf: asyncHandler(async (req, res) => {
       const { pdf } = await service().formPdf();
       res.set('Content-Type', 'application/pdf');

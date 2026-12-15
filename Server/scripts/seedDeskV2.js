@@ -180,14 +180,15 @@ async function main() {
   must(template.ok && template.buffer[0] === 0x50 && /spreadsheetml/.test(template.type || ''), 'Excel template downloads (.xlsx)');
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(template.buffer);
-  const coachSheet = wb.getWorksheet(L.SHEETS.coach);
-  [COACH.firstName, COACH.lastName, COACH.email, COACH.phone, TEAM].forEach((v, i) => { coachSheet.getRow(i + 1).getCell(2).value = v; });
+  // MKXL2 (2026-12-16): one flat sheet, one row per player, coach on every row.
   const sheet = wb.getWorksheet(L.SHEETS.players);
-  const appCol = (a) => L.PLAYER_COLUMNS.findIndex((c) => c.apparatus === a);
+  const col = (key) => L.FLAT_COLUMNS.findIndex((c) => c.key === key) + 1;
   [rowFor(draft, 'CHIRAG', 'DESKEXCEL', 3), rowFor(draft, 'DHRUV', 'DESKEXCEL', 4)].forEach((r, i) => {
-    const values = [r.firstName.toLowerCase(), r.lastName, r.dateOfBirth.split('-').reverse().join('-'), r.gender, '', '', '', ''];
-    values[appCol(r.apparatus[0])] = 'Yes';
-    sheet.getRow(i + 2).values = values;
+    const row = sheet.getRow(i + 2);
+    const set = { number: i + 1, teamName: TEAM, coachName: `${COACH.firstName} ${COACH.lastName}`, coachEmail: COACH.email, coachPhone: COACH.phone,
+      playerName: `${r.firstName.toLowerCase()} ${r.lastName}`, dateOfBirth: r.dateOfBirth.split('-').reverse().join('/'),
+      gender: r.gender, apparatus: r.apparatus[0] };
+    Object.entries(set).forEach(([k, v]) => { row.getCell(col(k)).value = v; });
   });
   const file = Buffer.from(await wb.xlsx.writeBuffer());
 

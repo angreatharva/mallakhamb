@@ -178,7 +178,8 @@ class CoachPlayerService {
       loginId: player.loginId,
       team: String(team._id),
     });
-    this.otpService?.notifyCoachOfPlayerId?.(coachId, player, 'registered-by-coach', team.name);
+    // The walk-in Excel import sends one list instead (options.notify false).
+    if (options.notify !== false) this.otpService?.notifyCoachOfPlayerId?.(coachId, player, 'registered-by-coach', team.name);
     this.logger.info('Coach registered a player with no email', { coachId, playerId: player._id });
 
     return {

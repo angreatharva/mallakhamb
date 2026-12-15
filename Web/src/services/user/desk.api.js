@@ -38,6 +38,29 @@ export const deskAPI = {
     headers: { 'Content-Type': EXCEL_TYPE },
   }),
 
+  /**
+   * Several teams in one sheet (.xlsx or .csv). The file is the body; the
+   * admin's answers (`choices`: coach picks, player picks, date swaps) ride in
+   * the query. Preview saves nothing; start imports; report is a Blob.
+   */
+  previewExcel: (competitionId, file, choices) => api.post('/desk/excel/preview', file, {
+    params: { competitionId, choices: JSON.stringify(choices || {}) },
+    headers: { 'Content-Type': 'application/octet-stream' },
+  }),
+  startExcel: (competitionId, file, { choices, expect, team } = {}) => api.post('/desk/excel/start', file, {
+    params: {
+      competitionId, choices: JSON.stringify(choices || {}), fileName: file.name || 'teams.xlsx',
+      ...(expect ? { expect } : {}), ...(team ? { team } : {}),
+    },
+    headers: { 'Content-Type': 'application/octet-stream' },
+    timeout: 120000,
+  }),
+  excelReport: (competitionId, file, choices) => api.post('/desk/excel/report', file, {
+    params: { competitionId, choices: JSON.stringify(choices || {}) },
+    headers: { 'Content-Type': 'application/octet-stream' },
+    responseType: 'blob',
+  }),
+
   /** The printable form — one for every competition — as a Blob. */
   formPdf: () => api.get('/desk/form', { responseType: 'blob' }),
 

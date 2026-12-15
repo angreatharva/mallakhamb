@@ -52,12 +52,23 @@ const { buildFormLayout, parseQrPayload } = require('../../utils/walk-in/form-la
 const { matchKind } = require('../../utils/walk-in/player-match.util');
 const { levelLabel, teamAtLevel, isOnTeam, rosterFilter } = require('../../utils/data/player-team.util');
 const { renderFormPdf } = require('./form-pdf.service');
+const { ageGroupFromLabel } = require('../../utils/walk-in/excel-layout.util');
+const { apparatusList } = require('../../utils/data/apparatus.util');
+const { isInviteOnly } = require('../../utils/competition/coach-invite.util');
+const { escape: escapeHtml } = require('validator');
 
 /** Names on the form are English capitals: the Player ID is built from a–z only. */
 const NAME_PATTERN = /^[A-Z][A-Z' -]*[A-Z]$/;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const CONSENT_AGE = 18;
 const MAX_ROWS = 120;
+/** The password rule every account screen uses (validators/common.validator#password). */
+const STRONG_PASSWORD = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
+const PASSWORD_RULE = 'It needs 8 or more characters, with an upper-case letter, a lower-case letter and a number.';
+/** Sheet rows an import puts on a team's form ('check' waits there for the admin's choice). */
+const IMPORTABLE = new Set(['new', 'registered', 'other-level', 'check']);
+/** 'Pole Mallakhamb' → 'Pole'. */
+const short = (a) => String(a).replace(/ Mallakhamb$/, '');
 
 /** 'Under12' → 'Under 12', for messages a person reads. */
 const groupLabel = (group, custom = []) => ageGroupLabel(group, custom);
@@ -111,6 +122,7 @@ class WalkInService {
     teamReopenService = null,
     excelService = null,
     auditLogRepository = null,
+    otpService = null,
     ocrClient,
     config,
     logger,
@@ -127,6 +139,7 @@ class WalkInService {
     this.teamReopen = teamReopenService;
     this.excel = excelService;
     this.auditLogRepository = auditLogRepository;
+    this.otpService = otpService;
     this.ocr = ocrClient;
     this.config = config;
     this.logger = logger;
@@ -434,54 +447,534 @@ class WalkInService {
   }
 
   /**
-   * Add a filled template's players to the draft. Rows go through the same
-   * review as a scanned page; nothing is created here. A row already on the
-   * form (same name and date of birth) is skipped, so uploading the same
-   * file twice adds nobody twice.
+   * Add a filled sheet's players to this coach's form (the Players step's
+   * Excel tab). A sheet with several teams adds only this coach's rows.
+   * Rows go through the same review as a scanned page; nothing is created
+   * here. A row already on the form (same name and date of birth) is skipped,
+   * and so is a player already entered for this team (owner O4, 2026-12-16):
+   * uploading the same file twice adds nobody twice.
    */
   async importExcel(actor, draftId, buffer, { fileName } = {}) {
     const { draft, competition } = await this._draftFor(actor, draftId);
     if (draft.status !== 'draft') throw new BusinessRuleError('This form is already submitted.');
     this._refuseIfSquadSubmitted(actor, draft, competition);
-    const parsed = await this.excel.parse(buffer);
+    const parsed = await this.excel.parseTeams(buffer);
+    let team = parsed.teams[0] || null;
+    let otherTeams = 0;
+    if (team && parsed.format !== 'MKXL1') {
+      const coach = await this.coachRepository.findById(draft.coach, { select: 'email' });
+      const email = String(coach?.email || '').toLowerCase();
+      team = parsed.teams.find((t) => t.key === email) || null;
+      otherTeams = parsed.teams.length - (team ? 1 : 0);
+      if (!team) {
+        throw new ValidationError(`This sheet has no rows for ${email}. To register the teams in it, use "Import teams from Excel".`);
+      }
+    }
+    if (!team) {
+      return { draft: await this.view(actor, draftId), added: 0, skipped: 0, errors: [{ excelRow: null, field: null, message: 'The sheet has no players' }] };
+    }
+    const mapped = await this._mappedRows(team.rows, competition, draft.coach);
+    const rows = team.rows.filter((r) => !mapped.has(r.excelRow)).map((r) => this._draftRowFromSheet(r, competition));
+    const { added, skipped } = await this._appendExcelRows(actor, draft, rows, { fileName });
+    return {
+      draft: await this.view(actor, draftId),
+      added,
+      skipped: skipped + mapped.size,
+      errors: team.rows.flatMap((r) => r.issues.map((i) => ({ excelRow: r.excelRow, ...i }))),
+      otherTeams,
+    };
+  }
+
+  /**
+   * Put sheet rows on a form, skipping any already on it (same name + DOB).
+   * @private
+   * @returns {Promise<{added: number, skipped: number}>}
+   */
+  async _appendExcelRows(actor, draft, rows, { fileName } = {}) {
     const key = (r) => `${tidyName(r.firstName)}|${tidyName(r.lastName)}|${r.dateOfBirth || r.dobRaw || ''}`;
     const have = new Set(draft.rows.map(key));
     const fresh = [];
     let skipped = 0;
-    for (const row of parsed.rows) {
+    for (const row of rows) {
       if (have.has(key(row))) { skipped += 1; continue; }
       have.add(key(row));
-      let { ageGroup } = row;
-      // No age group written: the youngest one the player may enter.
-      if (!ageGroup && row.gender && row.dateOfBirth) {
-        const dob = parseDate(row.dateOfBirth);
-        if (dob) ageGroup = lowestAgeGroup(ageOnCutoff(dob, ageCutoffYear(competition)), row.gender) || null;
-      }
-      fresh.push({
-        source: 'excel',
-        excelRow: row.excelRow,
-        firstName: row.firstName,
-        lastName: row.lastName,
-        dateOfBirth: row.dateOfBirth,
-        dobRaw: row.dobRaw,
-        gender: row.gender,
-        writtenAgeGroup: row.ageGroup,
-        ageGroup,
-        apparatus: row.apparatus,
-      });
+      fresh.push(row);
     }
     if (draft.rows.length + fresh.length > MAX_ROWS) {
       throw new ValidationError(`A form holds at most ${MAX_ROWS} players; this file would make ${draft.rows.length + fresh.length}.`);
     }
     const name = String(fileName || 'players.xlsx').replace(/[^\w .()-]/g, '').slice(0, 120);
-    await this.drafts.updateById(draftId, {
+    await this.drafts.updateById(draft._id, {
       rows: [...draft.rows, ...fresh],
       imports: [...(draft.imports || []), { kind: 'excel', fileName: name, rows: fresh.length, at: new Date() }],
     });
     await this._audit(actor, 'WALK_IN_EXCEL_IMPORTED', 'competition', draft.competition, {
-      draft: String(draftId), rows: fresh.length, skipped, fileName: name,
+      draft: String(draft._id), rows: fresh.length, skipped, fileName: name,
     });
-    return { draft: await this.view(actor, draftId), added: fresh.length, skipped, errors: parsed.errors };
+    return { added: fresh.length, skipped };
+  }
+
+  /**
+   * A sheet's age group: a COP or custom group by its name, or — left
+   * empty — the youngest group this meet runs that the player may enter.
+   * @private
+   * @returns {{ageGroup: string|null, written: string|null, error?: string}}
+   */
+  _sheetAgeGroup(row, competition) {
+    const text = String(row.ageGroupText || '').trim();
+    if (!text) {
+      const dob = parseDate(row.dateOfBirth);
+      if (!row.gender || !dob) return { ageGroup: null, written: null };
+      const age = ageOnCutoff(dob, ageCutoffYear(competition));
+      const eligible = eligibleAgeGroups(age, row.gender, this._offeredGroups(competition, row.gender), customAgeGroupsOf(competition));
+      return { ageGroup: eligible[0] || null, written: null };
+    }
+    const cop = ageGroupFromLabel(text);
+    if (cop) return { ageGroup: cop, written: cop };
+    const norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const def = customAgeGroupsOf(competition).find((d) => norm(d.key) === norm(text) || norm(d.label) === norm(text));
+    if (def) return { ageGroup: def.key, written: def.key };
+    return { ageGroup: null, written: null, error: `"${text}" is not an age group at this competition` };
+  }
+
+  /** A parsed sheet row as a form row, with the admin's answers applied. @private */
+  _draftRowFromSheet(row, competition, choices = {}) {
+    const dateOfBirth = row.dateCheck && (choices.d || []).includes(row.excelRow) ? row.dateCheck.swapped : row.dateOfBirth;
+    const group = this._sheetAgeGroup({ ...row, dateOfBirth }, competition);
+    const pick = choices.m?.[row.excelRow];
+    return {
+      source: 'excel',
+      excelRow: row.excelRow,
+      firstName: tidyName(row.firstName),
+      lastName: tidyName(row.lastName),
+      dateOfBirth,
+      dobRaw: row.dobRaw || '',
+      gender: row.gender,
+      writtenAgeGroup: group.written,
+      ageGroup: group.ageGroup,
+      apparatus: row.apparatus,
+      matchChoice: pick === 'new' ? 'new' : (pick ? 'existing' : null),
+      matchPlayer: pick && pick !== 'new' ? pick : null,
+    };
+  }
+
+  /**
+   * Sheet rows whose player is ALREADY entered in this meet for this coach's
+   * team: same name and date of birth as someone in the squad. Keyed by
+   * Excel row → { player, entry }.
+   * @private
+   */
+  async _mappedRows(rows, competition, coachId) {
+    const found = new Map();
+    const registration = coachId && (competition.registeredTeams || []).find((rt) => sameId(rt.coach, coachId));
+    const entries = (registration?.players || []).filter((e) => e.player);
+    if (!entries.length) return found;
+    const people = await this.playerRepository.find(
+      { _id: { $in: entries.map((e) => idOf(e.player)) } },
+      { select: 'firstName lastName dateOfBirth loginId gender' }
+    );
+    for (const row of rows) {
+      if (!row.firstName || !row.lastName || !row.dateOfBirth) continue;
+      const player = (people || []).find((p) => matchKind(row, p) === 'exact');
+      if (player) found.set(row.excelRow, { player, entry: entries.find((e) => sameId(e.player, player._id)) });
+    }
+    return found;
+  }
+  // ── Import teams from one sheet (docs/walk-in-excel-bulk-import/PLAN.md) ──
+
+  /**
+   * The admin's answers, from the query string, reduced to what they may say:
+   * `c` email → coach id | 'new'; `m` Excel row → player id | 'new';
+   * `d` Excel rows whose date is read the other way round.
+   * @private
+   */
+  _choices(raw) {
+    let value = raw;
+    if (typeof raw === 'string') {
+      try { value = JSON.parse(raw); } catch { throw new ValidationError('The import answers could not be read'); }
+    }
+    const isId = (v) => typeof v === 'string' && /^[a-f0-9]{24}$/i.test(v);
+    const out = { c: {}, m: {}, d: [] };
+    for (const [k, v] of Object.entries(value?.c || {})) if (v === 'new' || isId(v)) out.c[String(k).toLowerCase()] = v;
+    for (const [k, v] of Object.entries(value?.m || {})) if (/^\d+$/.test(k) && (v === 'new' || isId(v))) out.m[Number(k)] = v;
+    out.d = (Array.isArray(value?.d) ? value.d : []).map(Number).filter(Number.isInteger);
+    return out;
+  }
+
+  /**
+   * Read a sheet of teams for this meet and say what an import WOULD do.
+   * Writes nothing (owner O3).
+   *
+   * @returns {Promise<Object>} the preview; never a password
+   */
+  async previewExcel(actor, competitionId, buffer, choices) {
+    return (await this._previewSheet(actor, competitionId, buffer, this._choices(choices))).preview;
+  }
+
+  /** @private */
+  async _previewSheet(actor, competitionId, buffer, choices) {
+    if (this._isCoach(actor)) throw new AuthorizationError('Only the competition office can import teams.');
+    const competition = await this._meetFor(actor, competitionId);
+    if (!resolveFeeWindow(competition).canPay) throw new BusinessRuleError('This competition is not taking entries right now.');
+    const parsed = await this.excel.parseTeams(buffer);
+    if (!parsed.teams.length) throw new ValidationError('The sheet has no players');
+
+    const seen = new Map();
+    const teams = [];
+    for (const t of parsed.teams) teams.push(await this._previewTeam(t, competition, choices, seen));
+    const totals = { teams: teams.length, rows: 0, mapped: 0, registered: 0, 'other-level': 0, new: 0, check: 0, critical: 0, expectedFee: 0, importable: 0 };
+    for (const t of teams) for (const k of Object.keys(totals)) if (k !== 'teams') totals[k] += t.totals[k] || 0;
+    const digest = (v) => require('crypto').createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 32);
+    for (const t of teams) {
+      t.fingerprint = digest([t.key, t.coach.state, t.coach._id || null, t.critical, t.rows.map((r) => [r.excelRow, r.status, r.player?.loginId || null, r.ageGroup])]);
+    }
+    const preview = {
+      competition: { _id: competition._id, name: competition.name, level: competition.level, inviteOnly: isInviteOnly(competition) },
+      customAgeGroups: customAgeGroupsOf(competition),
+      file: { format: parsed.format, rows: parsed.rowCount, teams: teams.length },
+      teams,
+      totals,
+      fingerprint: digest(teams.map((t) => t.fingerprint)),
+    };
+    return { competition, parsed, preview };
+  }
+
+  /** Coaches who may be this sheet's coach under another email: same name, or same phone. @private */
+  async _coachLookalikes(coach) {
+    const literal = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const or = [];
+    if (coach.firstName && coach.lastName) {
+      or.push({ firstName: new RegExp(`^${literal(coach.firstName)}$`, 'i'), lastName: new RegExp(`^${literal(coach.lastName)}$`, 'i') });
+    }
+    const digits = String(coach.phone || '').replace(/\D/g, '').slice(-10);
+    if (digits.length === 10) or.push({ phone: new RegExp(`${digits.split('').join('\\D*')}$`) });
+    if (!or.length) return [];
+    const found = await this.coachRepository.find({ $or: or }, { limit: 5, select: '+playerDefaultPassword' });
+    return Promise.all((found || []).map(async (c) => this._coachCard(c, await this._teamOf(c._id))));
+  }
+
+  /** One team of the sheet: coach, team, meet entry and every row's status. @private */
+  async _previewTeam(t, competition, choices, seen) {
+    const problems = [...t.problems];
+    const notes = [...t.notes];
+    const sheetCoach = t.coach;
+    const digits = (v) => String(v || '').replace(/\D/g, '');
+    const phoneOk = (v) => digits(v).length >= 10 && digits(v).length <= 15;
+    const display = (v) => String(v || '').replace(/&#x27;/gi, "'").replace(/&amp;/g, '&');
+
+    // ── coach
+    let coach = sheetCoach.email && !problems.some((p) => /Coach Email/.test(p))
+      ? await this.coachRepository.findByEmail(sheetCoach.email, { select: '+playerDefaultPassword' })
+      : null;
+    let state = null;
+    let candidates = [];
+    if (!coach && sheetCoach.email) {
+      candidates = await this._coachLookalikes(sheetCoach);
+      const choice = choices.c[t.key];
+      if (choice && choice !== 'new') {
+        if (candidates.some((c) => sameId(c._id, choice))) coach = await this.coachRepository.findById(choice, { select: '+playerDefaultPassword' });
+      }
+      if (!coach && candidates.length && choice !== 'new') state = 'choose';
+    }
+    state = state || (coach ? 'existing' : 'new');
+    const passwords = { coach: 'none', player: 'none' };
+    if (coach) {
+      const coachName = [coach.firstName, coach.lastName].filter(Boolean).join(' ');
+      if (coach.isActive === false) problems.push('This coach account is deactivated. The Super Admin activates it in Coaches first.');
+      if (sheetCoach.password) passwords.coach = 'ignored';
+      const current = await this.coachPlayerService.getDefaultPassword(coach._id);
+      if (current.readable) passwords.player = sheetCoach.playerPassword ? 'ignored' : 'none';
+      else if (!sheetCoach.playerPassword) { passwords.player = 'missing'; problems.push('This coach has no Player Password yet: add it to the sheet.'); }
+      else if (!STRONG_PASSWORD.test(sheetCoach.playerPassword)) { passwords.player = 'weak'; problems.push(`Player Password is too weak. ${PASSWORD_RULE}`); }
+      else { passwords.player = 'fill'; notes.push("The coach had no Player Password: the sheet's is used."); }
+      if (passwords.coach === 'ignored' || passwords.player === 'ignored') notes.push("An existing coach's passwords are never changed by a sheet: the sheet's are ignored.");
+      if (!coach.phone) {
+        if (phoneOk(sheetCoach.phone)) notes.push("The coach had no phone: the sheet's is used.");
+        else problems.push('Coach Phone is needed (10 to 15 digits): it is the contact for the players.');
+      } else if (sheetCoach.phone && digits(sheetCoach.phone).slice(-10) !== digits(coach.phone).slice(-10)) {
+        notes.push(`Coach Phone on the sheet differs from the account (${coach.phone}); the account's is kept.`);
+      }
+      if (coach.email !== sheetCoach.email) notes.push(`Using ${coachName} (${coach.email}), as chosen.`);
+      else if (sheetCoach.name && tidyName(sheetCoach.name).replace(/\s/g, '') !== tidyName(coachName).replace(/\s/g, '')) {
+        notes.push(`The sheet says ${sheetCoach.name}; the account is ${display(coachName)}.`);
+      }
+    } else if (state === 'new') {
+      if (!sheetCoach.firstName || !sheetCoach.lastName) problems.push('Coach Name needs a first name and a surname.');
+      if (!phoneOk(sheetCoach.phone)) problems.push('Coach Phone must have 10 to 15 digits.');
+      for (const [field, label] of [['password', 'Coach Password'], ['playerPassword', 'Player Password']]) {
+        const which = field === 'password' ? 'coach' : 'player';
+        if (!sheetCoach[field]) { passwords[which] = 'missing'; problems.push(`${label} is needed for a new coach.`); }
+        else if (!STRONG_PASSWORD.test(sheetCoach[field])) { passwords[which] = 'weak'; problems.push(`${label} is too weak. ${PASSWORD_RULE}`); }
+        else passwords[which] = 'ok';
+      }
+    }
+
+    // ── team
+    const team = coach ? await this._teamOf(coach._id) : null;
+    const teamInfo = team
+      ? { state: 'existing', _id: team._id, name: display(team.name), sheetName: t.teamName }
+      : { state: 'new', name: t.teamName, sheetName: t.teamName };
+    if (team && t.teamName && tidyName(display(team.name)).replace(/\s/g, '') !== tidyName(t.teamName).replace(/\s/g, '')) {
+      teamInfo.note = `The sheet says ${t.teamName}; this coach's team is ${display(team.name)}. Players go to ${display(team.name)}.`;
+    }
+
+    // ── meet entry
+    const registration = coach ? (competition.registeredTeams || []).find((rt) => sameId(rt.coach, coach._id)) : null;
+
+    // ── rows
+    const mapped = coach ? await this._mappedRows(t.rows, competition, coach._id) : new Map();
+    const out = [];
+    const pending = [];
+    for (const r of t.rows) {
+      const dateOfBirth = r.dateCheck && choices.d.includes(r.excelRow) ? r.dateCheck.swapped : r.dateOfBirth;
+      const row = {
+        excelRow: r.excelRow,
+        number: r.number,
+        firstName: tidyName(r.firstName),
+        lastName: tidyName(r.lastName),
+        dateOfBirth,
+        dobRaw: r.dobRaw || '',
+        dateCheck: r.dateCheck ? { swapped: r.dateCheck.swapped, applied: dateOfBirth !== r.dateOfBirth } : null,
+        gender: r.gender,
+        ageGroup: null,
+        apparatus: r.apparatus,
+        status: null,
+        issues: [],
+        notes: [],
+        matches: [],
+      };
+      out.push(row);
+      const critical = (message, field = 'row') => row.issues.push({ field, level: 'error', message });
+      if (row.dateCheck && !row.dateCheck.applied) {
+        row.notes.push('Excel stored this as a date: check day and month are the right way round.');
+      }
+
+      const key = row.firstName && row.lastName && dateOfBirth ? `${tidyName(row.firstName)}|${tidyName(row.lastName)}|${dateOfBirth}` : null;
+      const twin = key ? seen.get(key) : null;
+      if (key && !twin) seen.set(key, { teamKey: t.key, teamName: t.teamName, excelRow: r.excelRow });
+
+      const hit = mapped.get(r.excelRow);
+      if (hit) {
+        row.status = 'mapped';
+        row.player = { _id: hit.player._id, loginId: hit.player.loginId, name: display([hit.player.firstName, hit.player.lastName].join(' ')) };
+        row.ageGroup = hit.entry?.ageGroup || null;
+        if (twin) critical(twin.teamKey === t.key ? `Same player as row ${twin.excelRow}` : `Also listed for ${twin.teamName} in row ${twin.excelRow}: one child, one team per competition`);
+        if (r.gender && hit.player.gender && r.gender !== hit.player.gender) {
+          critical(`${row.player.loginId} is registered as ${hit.player.gender === 'Male' ? 'a boy' : 'a girl'}: check the gender`, 'gender');
+        }
+        const entered = [...new Set(apparatusList(hit.entry?.apparatus))].sort();
+        const sheet = [...new Set(r.apparatus)].sort();
+        const group = this._sheetAgeGroup({ ...r, dateOfBirth }, competition);
+        const differs = [];
+        if (sheet.length && sheet.join() !== entered.join()) differs.push(`apparatus ${sheet.map(short).join(', ')} (entered: ${entered.map(short).join(', ') || 'none'})`);
+        if (group.written && group.written !== row.ageGroup) differs.push(`age group ${groupLabel(group.written, customAgeGroupsOf(competition))} (entered: ${groupLabel(row.ageGroup, customAgeGroupsOf(competition))})`);
+        if (differs.length) row.notes.push(`Sheet says ${differs.join(' and ')}: kept as entered.`);
+        row.apparatus = entered;
+        if (row.issues.length) row.status = 'critical';
+        continue;
+      }
+      if (r.issues.length) {
+        r.issues.forEach((i) => critical(i.message, i.field));
+        row.status = 'critical';
+        continue;
+      }
+      if (twin) {
+        critical(twin.teamKey === t.key ? `Same player as row ${twin.excelRow}` : `Also listed for ${twin.teamName} in row ${twin.excelRow}: one child, one team per competition`);
+        row.status = 'critical';
+        continue;
+      }
+      const draftRow = this._draftRowFromSheet({ ...r, dateOfBirth, dateCheck: null }, competition, choices);
+      const group = this._sheetAgeGroup({ ...r, dateOfBirth }, competition);
+      if (group.error) { critical(group.error, 'ageGroup'); row.status = 'critical'; continue; }
+      pending.push({ row, draftRow: { _id: r.excelRow, ...draftRow } });
+    }
+
+    if (pending.length) {
+      const checked = await this._check({
+        coach: coach?._id || null, team: team?._id || null, rows: pending.map((p) => p.draftRow), guardianConsent: true,
+      }, competition);
+      const byRow = new Map(checked.rows.map((c) => [Number(c._id), c]));
+      for (const { row } of pending) {
+        const c = byRow.get(row.excelRow);
+        row.ageGroup = c.ageGroup;
+        row.age = c.age;
+        row.issues = c.issues;
+        row.matches = c.matches.map((m) => ({ _id: m._id, loginId: m.loginId, name: m.name, dateOfBirth: m.dateOfBirth, team: m.team, heldAt: m.heldAt?.name || null, kind: m.kind }));
+        const errors = c.issues.filter((i) => i.level === 'error');
+        if (errors.some((i) => i.field !== 'match')) row.status = 'critical';
+        else if (errors.length) row.status = !c.linkedPlayer && c.matches.length ? 'check' : 'critical';
+        else if (c.linkedPlayer) {
+          const m = c.matches.find((x) => sameId(x._id, c.linkedPlayer._id));
+          row.status = m && m.team && !m.sameTeam && !m.heldAt ? 'other-level' : 'registered';
+          row.player = { _id: c.linkedPlayer._id, loginId: c.linkedPlayer.loginId, name: c.linkedPlayer.name };
+        } else row.status = 'new';
+        // "A different child" stays possible over a match (audited at submit).
+        row.canChooseNew = c.matches.length > 0 && !c.matchChoice;
+        row.matchChoice = c.matchChoice;
+      }
+    }
+
+    const critical = problems.length ? problems.join(' ') : null;
+    const totals = { rows: out.length, mapped: 0, registered: 0, 'other-level': 0, new: 0, check: 0, critical: 0, expectedFee: 0, importable: 0 };
+    let late = 0;
+    try { late = getLateFeePerPlayer(competition, new Date()) || 0; } catch { late = 0; }
+    for (const r of out) {
+      totals[r.status] += 1;
+      if (critical || !IMPORTABLE.has(r.status)) continue;
+      totals.importable += 1;
+      if (r.status === 'check') continue;
+      try { totals.expectedFee += calculatePlayerFee({ apparatus: r.apparatus }, competition) + late; } catch { /* no fee configured */ }
+    }
+    if (critical) totals.importable = 0;
+    const submitted = Boolean(registration?.isSubmitted);
+    return {
+      key: t.key,
+      teamName: teamInfo.name,
+      critical,
+      problems,
+      notes,
+      coach: {
+        state,
+        _id: coach?._id || null,
+        name: coach ? display([coach.firstName, coach.lastName].filter(Boolean).join(' ')) : sheetCoach.name,
+        email: coach?.email || sheetCoach.email,
+        phone: coach?.phone || sheetCoach.phone || null,
+        passwords,
+        candidates: state === 'choose' ? candidates : [],
+      },
+      team: teamInfo,
+      entry: {
+        state: registration ? (submitted ? 'submitted' : 'open') : 'none',
+        needsUnlock: submitted && totals.importable > 0,
+        paidPlayers: (registration?.paidEntries || []).length,
+      },
+      rows: out,
+      totals,
+    };
+  }
+
+  /**
+   * Import the sheet: for each team, create or reuse the coach and team,
+   * enter the meet, and put the rows still to do on that team's form. Each
+   * team then goes through the desk's own review, submit and payment.
+   *
+   * `expect` is the preview's fingerprint: if anything changed since the
+   * admin looked, nothing is done and the fresh preview comes back (409).
+   * `team` re-runs one team only (after its unlock).
+   */
+  async startExcel(actor, competitionId, buffer, { choices, expect, team: onlyTeam, fileName } = {}) {
+    const answers = this._choices(choices);
+    const { competition, parsed, preview } = await this._previewSheet(actor, competitionId, buffer, answers);
+    const wanted = onlyTeam ? preview.teams.find((t) => t.key === String(onlyTeam).toLowerCase()) : null;
+    if (onlyTeam && !wanted) throw new NotFoundError('That team in the sheet');
+    const seenPrint = wanted ? wanted.fingerprint : preview.fingerprint;
+    if (expect && expect !== seenPrint) {
+      throw new ConflictError('Something changed since the preview. Check the new preview and confirm again.', { reason: 'PREVIEW_CHANGED', preview });
+    }
+    const raw = new Map(parsed.teams.map((t) => [t.key, t]));
+    const results = [];
+    for (const t of wanted ? [wanted] : preview.teams) {
+      try {
+        results.push(await this._startTeam(actor, competition, t, raw.get(t.key), answers, fileName));
+      } catch (error) {
+        // One team failing never stops the others (owner, Q-B).
+        this.logger?.warn?.('Excel import: a team failed', { team: t.teamName, error: error.message });
+        results.push({ key: t.key, teamName: t.teamName, state: 'failed', reason: error.message });
+      }
+    }
+    await this._audit(actor, 'WALK_IN_EXCEL_TEAMS_IMPORTED', 'competition', competitionId, {
+      fileName: String(fileName || '').slice(0, 120),
+      teams: results.map((r) => ({ team: r.teamName, state: r.state, added: r.added || 0 })),
+    });
+    return { teams: results };
+  }
+
+  /** @private */
+  async _startTeam(actor, competition, t, rawTeam, choices, fileName) {
+    const base = { key: t.key, teamName: t.teamName, coachName: t.coach.name, totals: t.totals };
+    if (t.critical) return { ...base, state: 'not-imported', reason: t.critical };
+    if (t.coach.state === 'choose') return { ...base, state: 'not-imported', reason: 'Choose whether this is an existing coach or a new one.' };
+    const rows = t.rows.filter((r) => IMPORTABLE.has(r.status));
+    if (!rows.length) {
+      return { ...base, state: t.totals.mapped ? 'all-mapped' : 'nothing', reason: t.totals.mapped ? 'Every player is already entered: nothing new to add.' : 'No player in this team can be imported.' };
+    }
+
+    // Coach: reuse (filling only what is missing), or create from the sheet.
+    const sheetCoach = rawTeam.coach;
+    let coachId = t.coach._id;
+    if (!coachId) {
+      try {
+        const card = await this.createCoach(actor, {
+          firstName: escapeHtml(sheetCoach.firstName),
+          lastName: escapeHtml(sheetCoach.lastName),
+          email: sheetCoach.email,
+          phone: sheetCoach.phone,
+          password: sheetCoach.password,
+          playerDefaultPassword: sheetCoach.playerPassword,
+        });
+        coachId = card._id;
+      } catch (error) {
+        // Another desk registered the same email a moment ago: use that account.
+        const again = await this.coachRepository.findByEmail(sheetCoach.email);
+        if (!again) throw error;
+        coachId = again._id;
+      }
+    } else {
+      const doc = await this.coachRepository.findById(coachId);
+      const updates = {};
+      if (!doc.phone && sheetCoach.phone) updates.phone = sheetCoach.phone;
+      if (t.coach.passwords.player === 'fill') {
+        updates.playerDefaultPassword = encrypt(sheetCoach.playerPassword, this.config);
+        updates.playerDefaultPasswordSetAt = new Date();
+      }
+      if (Object.keys(updates).length) {
+        await this.coachRepository.updateById(coachId, updates);
+        await this._audit(actor, 'WALK_IN_COACH_COMPLETED', 'coach', coachId, { fields: Object.keys(updates).filter((k) => k !== 'playerDefaultPasswordSetAt'), via: 'excel' });
+      }
+    }
+
+    const team = await this.ensureTeam(actor, coachId, { name: escapeHtml(rawTeam.teamName) });
+    const coachCard = async () => this._coachCard(await this.coachRepository.findById(coachId, { select: '+playerDefaultPassword' }), team);
+
+    let view;
+    try {
+      view = await this.openDraft(actor, { competitionId: competition._id, coachId });
+    } catch (error) {
+      if (error?.details?.reason === 'TEAM_SUBMITTED') {
+        return { ...base, state: 'unlock-needed', coach: await coachCard(), reason: 'This team is already submitted for this competition. Unlock it to add the new players.' };
+      }
+      throw error;
+    }
+    if (view.status !== 'draft') {
+      return { ...base, state: 'awaiting-payment', draftId: view._id, coach: await coachCard(), reason: "This team's form is submitted and waiting for payment. Take the payment, then import the sheet again." };
+    }
+    const byRow = new Map(rawTeam.rows.map((r) => [r.excelRow, r]));
+    const draftRows = rows.map((r) => this._draftRowFromSheet(byRow.get(r.excelRow), competition, choices));
+    const draft = await this.drafts.findById(view._id);
+    const { added, skipped } = await this._appendExcelRows(actor, draft, draftRows, { fileName });
+    return { ...base, state: 'ready', draftId: view._id, coach: await coachCard(), added, skipped };
+  }
+
+  /** The import report for a sheet: every row and what happened to it. Never a password. */
+  async excelReport(actor, competitionId, buffer, choices) {
+    const preview = await this.previewExcel(actor, competitionId, buffer, choices);
+    return this.excel.report(preview);
+  }
+
+  /**
+   * One email to the coach with every Player ID on an imported form, instead
+   * of one per player (owner Q4). Background; never throws.
+   * @private
+   */
+  async _mailPlayerIds(draftId, competition) {
+    try {
+      const draft = await this.drafts.findById(draftId, { populate: [{ path: 'team', select: 'name' }] });
+      const players = (draft?.rows || []).filter((r) => r.loginId).map((r) => ({ name: `${titleCase(r.firstName)} ${titleCase(r.lastName)}`, loginId: r.loginId }));
+      if (!players.length) return;
+      await this.otpService?.notifyCoachOfPlayerIds?.(idOf(draft.coach), players, draft.team?.name || '', competition.name);
+    } catch (error) {
+      this.logger?.warn?.('Could not mail the Player IDs to the coach', { error: error.message });
+    }
   }
 
   /** The coach's default player password, for the coach to read at the desk. */
@@ -836,17 +1329,25 @@ class WalkInService {
    * Every rule a row must pass, in one place, used by `view` and `submit`.
    * @private
    */
-  async _check(draft, competition, { coach = false } = {}) {
-    const cutoffYear = ageCutoffYear(competition);
-    const types = competition.competitionTypes?.length ? competition.competitionTypes : ['competition_1'];
+  /**
+   * The age groups this meet runs for a gender: COP brackets the gender plays,
+   * plus the meet's custom groups switched on for it (owner, 2026-11-15), in age order.
+   * @private
+   */
+  _offeredGroups(competition, gender) {
     const configured = (competition.ageGroups || []).map((g) => `${g.gender}:${g.ageGroup}`);
     const custom = customAgeGroupsOf(competition);
-    // COP brackets the gender plays, plus the meet's custom groups switched on
-    // for it (owner, 2026-11-15), in age order.
-    const offeredGroups = (gender) => sortAgeGroups([
+    return sortAgeGroups([
       ...(AGE_GROUPS_BY_GENDER[gender] || []).filter((group) => configured.length === 0 || configured.includes(`${gender}:${group}`)),
       ...custom.map((d) => d.key).filter((key) => configured.includes(`${gender}:${key}`)),
     ], custom);
+  }
+
+  async _check(draft, competition, { coach = false } = {}) {
+    const cutoffYear = ageCutoffYear(competition);
+    const types = competition.competitionTypes?.length ? competition.competitionTypes : ['competition_1'];
+    const custom = customAgeGroupsOf(competition);
+    const offeredGroups = (gender) => this._offeredGroups(competition, gender);
     const offeredApp = (gender) => [...new Set(types.flatMap((t) => offeredApparatus(competition, t, gender)))];
 
     const sections = ['Male', 'Female'].map((gender) => ({
@@ -859,7 +1360,10 @@ class WalkInService {
 
     // Everyone already on the coach's team: compared against each row in full,
     // so a misread name AND date still finds them (utils/walk-in/player-match).
-    const teamPlayers = await this.playerRepository.find(rosterFilter(idOf(draft.team)), { select: 'firstName lastName dateOfBirth loginId gender team levelTeams' });
+    // A team the import has not created yet has nobody on it.
+    const teamPlayers = draft.team
+      ? await this.playerRepository.find(rosterFilter(idOf(draft.team)), { select: 'firstName lastName dateOfBirth loginId gender team levelTeams' })
+      : [];
     const duplicateKeys = new Map();
     const linkedIds = new Set();
     const rows = [];
@@ -1118,6 +1622,8 @@ class WalkInService {
     if (!locked) throw new ConflictError('This form is being submitted from another screen. Wait a moment and refresh.');
 
     const coachId = idOf(draft.coach);
+    // An imported sheet mails the coach ONE list of Player IDs, not one mail per player (owner Q4).
+    const fromExcel = locked.rows.some((r) => r.source === 'excel');
     const linkFor = new Map(checked.rows.map((r) => [String(r._id), r.linkedPlayer]));
     const checkedRow = new Map(checked.rows.map((r) => [String(r._id), r]));
     try {
@@ -1162,7 +1668,7 @@ class WalkInService {
               guardianConsent: draft.guardianConsent,
               // The desk ran its own duplicate check, with the admin's answer.
               confirmDuplicate: true,
-            }, { level: competition.level, actor: this._teamActor(actor), via: 'walk-in-desk' });
+            }, { level: competition.level, actor: this._teamActor(actor), via: 'walk-in-desk', notify: !fromExcel });
             playerId = player._id;
             loginId = player.loginId;
             // "A different child" over an exact match: a real namesake, on record.
@@ -1188,6 +1694,7 @@ class WalkInService {
       }
 
       await this.drafts.updateById(draftId, { status: 'submitted', submittedAt: new Date() });
+      if (fromExcel) this._mailPlayerIds(draftId, competition);
       await this._audit(actor, 'WALK_IN_SUBMITTED', 'competition', draft.competition, {
         draft: String(draftId), coach: coachId, players: locked.rows.length,
       });

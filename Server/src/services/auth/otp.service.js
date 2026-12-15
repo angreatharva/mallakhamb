@@ -333,6 +333,43 @@ class OTPService {
   }
 
   /**
+   * Every Player ID from one walk-in Excel import, in ONE email to the coach
+   * (a 60-player sheet would otherwise send 60). Never carries a password.
+   *
+   * @param {string} coachId
+   * @param {Array<{name: string, loginId: string}>} players
+   * @param {string} [teamName]
+   * @param {string} [competitionName]
+   * @returns {Promise<void>} settles, never rejects
+   */
+  async notifyCoachOfPlayerIds(coachId, players, teamName = '', competitionName = '') {
+    try {
+      if (!coachId || !players?.length) return;
+      const coach = await this.coachRepository?.findById?.(coachId);
+      if (!coach?.email) return;
+      const team = teamName ? ` (${teamName})` : '';
+      const meet = competitionName ? ` for ${competitionName}` : '';
+      const message = [
+        `These players${team} were registered and entered${meet} at the competition desk. They have no email address, so their Player IDs come to you:`,
+        '',
+        ...players.map((p) => `${p.name}: ${p.loginId}`),
+        '',
+        'A new player\'s password is your default player password, which you can see on your profile. A player who already had a Player ID keeps their own password. Please pass these on to the players.',
+      ].join('\n');
+      const recipient = { _id: String(coach._id), email: coach.email };
+      await this._sendInBackground('Coach Player IDs', recipient, 'coach', (address) =>
+        this.emailService.sendNotification(address, {
+          userName: coach.firstName || 'Coach',
+          title: `${players.length} Player ID${players.length === 1 ? '' : 's'}${team}`,
+          message,
+        }, { kind: 'player_id' })
+      );
+    } catch (error) {
+      this.logger.error('Could not send Player IDs to the coach', { coachId, error: error.message });
+    }
+  }
+
+  /**
    * A team took a player at a level where they had no team yet (they keep
    * their team at every other level). Told to the player — their own or
    * guardian address — and to the coach of each team they have at another

@@ -79,3 +79,10 @@ Plan: `docs/walk-in-desk-v2-plan.md`. GIF: `docs/roles/media/walk-in-desk-unlock
 - **Register player** tab = the existing typed row; `GET /desk/coaches/:coachId/player-default-password` lets the coach read their default at the desk (audited).
 - A scanned tick for an apparatus the meet does not run is now shown as "X (not offered)" so it can be unticked (before: the row could not be fixed).
 - Local check: launch `api-desk-v2-check` (+ `web-local-api` on 5177), DB `mallakhamb_desk_v2`, sign-in in `Server/desk-v2-check.local`.
+
+## Bulk Excel import, many teams per sheet (2026-12-16)
+- Plan + owner decisions: `docs/walk-in-excel-bulk-import/PLAN.md`. Template is now **MKXL2**: one flat "Players" sheet, one row per player, team/coach columns filled down; Coach Password, Player Password, Coach Phone, Gender, Apparatus required. MKXL1 (old per-team template) still parses for the per-draft Excel tab.
+- `POST /api/desk/excel/preview` writes NOTHING; `/excel/start` re-parses, compares the preview fingerprint (`expect`) → 409 `PREVIEW_CHANGED`, then per team: create/reuse coach, ensureTeam, openDraft, append importable rows. `/excel/report` = xlsx of the preview, no passwords. File goes as the raw body; admin answers in the `choices` query JSON (1 MB json limit).
+- Re-uploading the same sheet is never an error: rows already in the entry show "Already mapped" and are skipped. Only a critical mismatch (gender, same child twice, team-level problem) stops a row or team; other teams still import.
+- An existing coach's sheet passwords are ignored (only filled if missing). Excel-created players get ONE summary mail per coach (`otpService.notifyCoachOfPlayerIds`) after submit, not one per player (`registerPlayer(..., {notify:false})`).
+- No index or migration was added on purpose (standby-first OCI deploy refuses those).

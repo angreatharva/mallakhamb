@@ -61,6 +61,8 @@ function nearDate(a, b) {
 
 const MAX_NAME_DISTANCE = 2;
 
+const lastWord = (value) => String(value || '').replace(/&#x27;|&#39;/gi, "'").trim().split(/\s+/).pop();
+
 /**
  * @param {{firstName: string, lastName: string, dateOfBirth: string}} row - DOB as YYYY-MM-DD
  * @param {{firstName: string, lastName: string, dateOfBirth: Date|string}} player
@@ -81,6 +83,8 @@ function matchKind(row, player) {
   if (sameDate) {
     const swapped = rf === pl && rl === pf;
     if (swapped || levenshtein(rf + rl, pf + pl) <= MAX_NAME_DISTANCE) return 'close';
+    // "ATHARVA RAJESH ANGRE" on a sheet vs "Atharva Angre" on file: a middle name.
+    if (rf === pf && normName(lastWord(row.lastName)) === normName(lastWord(player.lastName))) return 'close';
   }
   if (sameName && nearDate(rd, pd)) return 'close';
   return null;
