@@ -135,7 +135,7 @@ validateRoster(COACH_ROSTER, { label: 'Coach roster' });
  */
 const TEAMS_PER_LEVEL = 3;
 // Only the levels the seed actually holds meets at. DSO and University are
-// valid levels with no seeded meet, so they carry no teams either.
+// valid levels (as is Schools) with no seeded meet, so they carry no teams either.
 for (const level of LEVELS.filter((l) => meetsAtLevel(l).length > 0)) {
   const teams = COACH_ROSTER.filter((c) => c.level === level);
   if (teams.length < TEAMS_PER_LEVEL) {

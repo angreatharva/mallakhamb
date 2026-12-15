@@ -27,7 +27,7 @@ describe('competition levels', () => {
 
   it('list the seven levels in ladder order', () => {
     expect(COMPETITION_LEVELS).toEqual(
-      ['district', 'zonal', 'state', 'national', 'international', 'university', 'dso']
+      ['district', 'zonal', 'state', 'national', 'international', 'university', 'dso', 'schools']
     );
     expect(levelLabel('zonal')).toBe('Zonal');
   });

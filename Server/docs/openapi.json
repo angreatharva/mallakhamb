@@ -209,7 +209,8 @@
               "national",
               "international",
               "university",
-              "dso"
+              "dso",
+              "schools"
             ],
             "description": "Stored lowercase. zonal sits between district and state; dso = District Sports Office; university = inter-university."
           },
@@ -1105,6 +1106,27 @@
           },
           "totalJudges": {
             "type": "integer"
+          },
+          "ageGenderBreakdown": {
+            "type": "array",
+            "description": "Entries per age group + gender; `paid` = fee paid.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ageGroup": {
+                  "type": "string"
+                },
+                "gender": {
+                  "type": "string"
+                },
+                "total": {
+                  "type": "integer"
+                },
+                "paid": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "competition": {
             "type": "object",
@@ -13070,6 +13092,280 @@
         ]
       }
     },
+    "/api/admin/invited-coaches": {
+      "get": {
+        "tags": [
+          "Competitions"
+        ],
+        "summary": "The meet's invited coaches, and every coach to pick from",
+        "operationId": "adminGetInvitedCoaches",
+        "parameters": [
+          {
+            "name": "X-Competition-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "objectid"
+            },
+            "description": "Competition context. Required unless the access token already carries one (set via POST /api/auth/set-competition) or the body/query supplies `competitionId`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invite list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "string"
+                        },
+                        "inviteOnly": {
+                          "type": "boolean"
+                        },
+                        "invited": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "objectid"
+                          }
+                        },
+                        "entered": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "objectid"
+                          }
+                        },
+                        "coaches": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "_id": {
+                                "type": "string",
+                                "format": "objectid"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "email": {
+                                "type": "string"
+                              },
+                              "teams": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or logged-out token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but the principal lacks the required role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "State, National and International meets are invite-only: only invited coaches, and coaches already entered, see and enter them.\n\n**Roles:** admin, superadmin\n\n**Competition context required** — see the `X-Competition-Id` parameter.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Competitions"
+        ],
+        "summary": "Replace the meet's invited coaches",
+        "operationId": "adminSetInvitedCoaches",
+        "parameters": [
+          {
+            "name": "X-Competition-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "objectid"
+            },
+            "description": "Competition context. Required unless the access token already carries one (set via POST /api/auth/set-competition) or the body/query supplies `competitionId`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "coachIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "objectid"
+                    },
+                    "maxItems": 5000
+                  }
+                },
+                "required": [
+                  "coachIds"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "invited": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "objectid"
+                          }
+                        }
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request failed validation — `error.details` names the field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or logged-out token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but the principal lacks the required role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Roles:** admin, superadmin\n\n**Competition context required** — see the `X-Competition-Id` parameter.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/admin/lots": {
       "get": {
         "tags": [
@@ -17299,6 +17595,183 @@
           }
         },
         "description": "Competition I only, from the same published scores as `/api/public/scores`. Per apparatus, a 4-player team counts its best 3 scores and a 6-player team its best 5; the team total is the sum of those subtotals. Teams level on the total share a placing.\n\n**Public** — no authentication required.",
+        "security": []
+      }
+    },
+    "/api/public/overall-team-championship": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "summary": "Overall Team Championship for one gender",
+        "operationId": "publicOverallTeamChampionship",
+        "parameters": [
+          {
+            "name": "competitionId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "objectid"
+            },
+            "description": "Competition id"
+          },
+          {
+            "name": "gender",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Male",
+                "Female"
+              ]
+            },
+            "description": "Gender"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The standing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "provisional": {
+                          "type": "boolean"
+                        },
+                        "ageGroups": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "apparatus": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "Pole Mallakhamb",
+                              "Hanging Mallakhamb",
+                              "Rope Mallakhamb"
+                            ]
+                          }
+                        },
+                        "teams": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "rank": {
+                                "type": "integer"
+                              },
+                              "teamId": {
+                                "type": "string",
+                                "format": "objectid"
+                              },
+                              "teamName": {
+                                "type": "string"
+                              },
+                              "teamSize": {
+                                "type": "integer"
+                              },
+                              "countedPerApparatus": {
+                                "type": "integer"
+                              },
+                              "totalScore": {
+                                "type": "number"
+                              },
+                              "complete": {
+                                "type": "boolean"
+                              },
+                              "gaps": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "ageGroup": {
+                                      "type": "string"
+                                    },
+                                    "apparatus": {
+                                      "type": "string",
+                                      "enum": [
+                                        "Pole Mallakhamb",
+                                        "Hanging Mallakhamb",
+                                        "Rope Mallakhamb"
+                                      ]
+                                    },
+                                    "have": {
+                                      "type": "integer"
+                                    },
+                                    "need": {
+                                      "type": "integer"
+                                    }
+                                  }
+                                }
+                              },
+                              "ageGroups": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "ageGroup": {
+                                      "type": "string"
+                                    },
+                                    "subtotal": {
+                                      "type": "number"
+                                    },
+                                    "apparatus": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request failed validation — `error.details` names the field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Competition I, published scores only, across every age group the meet runs for the gender. A slot is one age group x one apparatus the gender competes on; each counts the best 3 (4-player team) or best 5 (6-player team). A team with that many non-absent scores in every slot is complete and ranks above every short team; within each tier teams rank on the total. `provisional` is true while any submitted entry still awaits a published score.\n\n**Public** — no authentication required.",
         "security": []
       }
     },
@@ -22191,6 +22664,283 @@
           },
           "403": {
             "description": "Authenticated, but the principal lacks the required role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Roles:** superadmin",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/superadmin/invited-coaches": {
+      "get": {
+        "tags": [
+          "Competitions"
+        ],
+        "summary": "A meet's invited coaches",
+        "operationId": "superAdminGetInvitedCoaches",
+        "parameters": [
+          {
+            "name": "competitionId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "objectid"
+            },
+            "description": "Competition id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invite list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "string"
+                        },
+                        "inviteOnly": {
+                          "type": "boolean"
+                        },
+                        "invited": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "objectid"
+                          }
+                        },
+                        "entered": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "objectid"
+                          }
+                        },
+                        "coaches": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "_id": {
+                                "type": "string",
+                                "format": "objectid"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "email": {
+                                "type": "string"
+                              },
+                              "teams": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request failed validation — `error.details` names the field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or logged-out token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but the principal lacks the required role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unhandled server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Roles:** superadmin",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Competitions"
+        ],
+        "summary": "Replace a meet's invited coaches",
+        "operationId": "superAdminSetInvitedCoaches",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "competitionId": {
+                    "type": "string",
+                    "format": "objectid"
+                  },
+                  "coachIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "objectid"
+                    },
+                    "maxItems": 5000
+                  }
+                },
+                "required": [
+                  "competitionId",
+                  "coachIds"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean",
+                      "example": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "invited": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "format": "objectid"
+                          }
+                        }
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request failed validation — `error.details` names the field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid, expired or logged-out token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated, but the principal lacks the required role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -29222,7 +29972,8 @@
                 "national",
                 "international",
                 "university",
-                "dso"
+                "dso",
+                "schools"
               ]
             },
             "description": "Competition level"
@@ -38602,7 +39353,8 @@
                 "national",
                 "international",
                 "university",
-                "dso"
+                "dso",
+                "schools"
               ]
             },
             "description": "level"
@@ -38722,7 +39474,8 @@
                       "national",
                       "international",
                       "university",
-                      "dso"
+                      "dso",
+                      "schools"
                     ]
                   },
                   "competitionIds": {
@@ -40501,7 +41254,8 @@
                       "national",
                       "international",
                       "university",
-                      "dso"
+                      "dso",
+                      "schools"
                     ]
                   },
                   "teamId": {
@@ -40641,7 +41395,8 @@
                       "national",
                       "international",
                       "university",
-                      "dso"
+                      "dso",
+                      "schools"
                     ]
                   }
                 },
@@ -40946,7 +41701,8 @@
                 "national",
                 "international",
                 "university",
-                "dso"
+                "dso",
+                "schools"
               ]
             },
             "description": "Level"

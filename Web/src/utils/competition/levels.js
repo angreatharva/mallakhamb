@@ -28,7 +28,7 @@
  * (District Sports Office, school).
  * Mirrors the server enum exactly.
  */
-export const COMPETITION_LEVELS = ['district', 'zonal', 'state', 'national', 'international', 'university', 'dso'];
+export const COMPETITION_LEVELS = ['district', 'zonal', 'state', 'national', 'international', 'university', 'dso', 'schools'];
 
 /**
  * Display copy per level. The blurb is shown under the title on the level
@@ -63,6 +63,10 @@ export const LEVEL_META = {
   university: {
     label: 'University',
     blurb: 'University and inter-university meets.',
+  },
+  schools: {
+    label: 'Schools',
+    blurb: 'Inter-school meets.',
   },
 };
 

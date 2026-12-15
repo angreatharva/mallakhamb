@@ -22,6 +22,7 @@ const COMPETITION_LEVELS = Object.freeze([
   'international',
   'university',
   'dso',
+  'schools',
 ]);
 
 /** "district, zonal, … or dso" — for validation messages. */
