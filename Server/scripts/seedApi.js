@@ -54,6 +54,7 @@ const roster = require('./lib/roster');
 const { allMeets } = require('./lib/meets');
 const { buildCompetition } = require('./lib/competition-document');
 const { baseLoginId } = require('../src/utils/data/player-login-id.util');
+const { INVITE_ONLY_LEVELS } = require('../src/config/competition-levels');
 
 const argv = process.argv.slice(2);
 const STEP = argv.find((a) => !a.startsWith('--')) || 'all';
@@ -585,6 +586,33 @@ async function seedJudges() {
 }
 
 /**
+ * State / National / International meets are invite-only (rule 2026-12-14):
+ * the Super Admin invites every roster coach who enters one, keeping anyone
+ * already on the list.
+ */
+async function inviteRosterCoaches() {
+  const superadmin = await asSuperAdmin();
+  const listed = await superadmin.get('/api/superadmin/competitions');
+  const meets = listFrom(listed, 'competitions').filter((c) => !c.isDeleted && INVITE_ONLY_LEVELS.includes(c.level));
+  const coaches = await roster.coaches();
+
+  for (const meet of meets) {
+    const emails = new Set(coaches
+      .filter((c) => roster.selectedMeetsForCoach(c).some((m) => m.place === meet.place))
+      .map((c) => c.email.toLowerCase()));
+    if (emails.size === 0) continue;
+
+    const current = await superadmin.get(`/api/superadmin/invited-coaches?competitionId=${meet._id}`);
+    const data = current.body?.data ?? current.body ?? {};
+    const ids = (data.coaches || []).filter((c) => emails.has(String(c.email).toLowerCase())).map((c) => c._id);
+    const saved = await superadmin.put('/api/superadmin/invited-coaches',
+      { competitionId: String(meet._id), coachIds: [...new Set([...(data.invited || []), ...ids])] });
+    if (!saved.ok) { failed(meet.place, 'invite coaches', reasonFor(saved)); continue; }
+    created(`${meet.place} (${meet.level})`, `${ids.length} coach(es) invited`);
+  }
+}
+
+/**
  * Every team into every meet at its level, and every athlete into a squad.
  *
  * THE STEP THAT DECIDES WHETHER A JUDGE SEES ANYBODY. A team being registered
@@ -599,6 +627,7 @@ async function seedJudges() {
  */
 async function seedSquads() {
   const everyone = await roster.players();
+  if (!DRY_RUN) await inviteRosterCoaches();
 
   for (const coach of await roster.coaches()) {
     const meets = roster.selectedMeetsForCoach(coach);

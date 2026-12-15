@@ -100,7 +100,7 @@ async function verify() {
     .project({ competition: 1, gender: 1, ageGroup: 1, judgeType: 1, judgeAccount: 1 })
     .toArray();
   const scores = await db.collection('scores').find({})
-    .project({ competition: 1, gender: 1, ageGroup: 1, competitionType: 1, isLocked: 1, lockedApparatus: 1, 'playerScores.isFinalized': 1, 'playerScores.apparatus': 1, 'playerScores.playerId': 1 })
+    .project({ competition: 1, gender: 1, ageGroup: 1, competitionType: 1, isLocked: 1, lockedApparatus: 1, 'playerScores.isFinalized': 1, 'playerScores.scorerLocked': 1, 'playerScores.apparatus': 1, 'playerScores.playerId': 1 })
     .toArray();
 
   const byId = Object.fromEntries(competitions.map((c) => [String(c._id), c]));
@@ -287,7 +287,7 @@ async function verify() {
   // the admin's whole-sheet freeze. Checking `isLocked` alone reported every
   // properly published category as unpublished (found by the nightly e2e run,
   // deploy/oci/PLAN.md O14). One gate without the other is a category that
-  // looks judged and is not.
+  // looks judged and is not. Competition II / III lock per athlete (`scorerLocked`).
   const byCategory = new Map();
   for (const score of scores) {
     const key = `${score.competition}|${score.gender}|${score.ageGroup}|${score.competitionType}`;
@@ -296,7 +296,7 @@ async function verify() {
     for (const entry of score.playerScores || []) {
       row.rows += 1;
       if (entry.isFinalized) row.finalized += 1;
-      if (score.isLocked || lockedHere.has(apparatusKey(entry.apparatus))) row.locked += 1;
+      if (score.isLocked || entry.scorerLocked || lockedHere.has(apparatusKey(entry.apparatus))) row.locked += 1;
     }
     byCategory.set(key, row);
   }
