@@ -23,6 +23,11 @@
  *   6. Submit: only the 3 new players are priced (paid ones never again, the
  *      late fee per new player); paid with the discount code; the slip lists
  *      the 3 new Player IDs; the squad holds all 5.
+ *   7. Bulk import (2026-12-16): one MKXL2 sheet with this team's two Excel
+ *      players (already entered → "already mapped") and a NEW coach's team of
+ *      two. The preview saves nothing; a stale fingerprint is refused (409);
+ *      confirming creates the coach, team and form; the form is submitted and
+ *      paid; the same sheet again maps all 4 and imports nobody.
  *
  * IDEMPOTENT: a coach whose second form is already paid is reported and left
  * alone, so a re-run of the chain passes.
@@ -48,6 +53,11 @@ const COACH = {
   password: 'DeskV2@Coach2026', playerDefaultPassword: 'DeskV2Players1',
 };
 const TEAM = 'DESK-V2-CLUB';
+const BULK = {
+  firstName: 'Deskbulk', lastName: 'Coach', email: 'desk.bulk.coach@example.com', phone: '9876505678',
+  password: 'DeskBulk@Coach2026', playerDefaultPassword: 'DeskBulkPlayers1',
+};
+const BULK_TEAM = 'DESK-BULK-CLUB';
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 const say = (mark, what, detail = '') => console.log(`  ${mark.padEnd(7)}${what.padEnd(40)}${detail}`);
@@ -120,7 +130,7 @@ async function main() {
   const status0 = dataOf(await admin.get(`/api/desk/teams/status?competitionId=${meet._id}&coachId=${coach._id}`));
   if (status0.isSubmitted && status0.paidPlayers >= 5) {
     say('done', 'already run', `${status0.players} players, ${status0.paidPlayers} paid — left alone`);
-    return;
+    return bulkImport(admin, meet, code, null);
   }
 
   if (!status0.isSubmitted && !status0.reopened) {
@@ -232,6 +242,81 @@ async function main() {
   must(slip.players.length === 3, 'slip: the 3 new Player IDs');
   status = dataOf(await admin.get(`/api/desk/teams/status?competitionId=${meet._id}&coachId=${coach._id}`));
   must(status.isSubmitted && status.players === 5 && status.paidPlayers === 5, 'squad: 5 entered, all 5 paid, submitted again');
+
+  await bulkImport(admin, meet, code, draft);
+}
+
+/**
+ * 7. Bulk import of several teams from one sheet. `meetView` is a form view
+ * (it carries the meet's sections, which rowFor needs); null on a re-run.
+ */
+async function bulkImport(admin, meet, code, meetView) {
+  const bulkCoach = dataOf(await admin.get(`/api/desk/coaches?email=${encodeURIComponent(BULK.email)}`))?.coach;
+  if (bulkCoach) {
+    const st = dataOf(await admin.get(`/api/desk/teams/status?competitionId=${meet._id}&coachId=${bulkCoach._id}`));
+    if (st.isSubmitted && st.paidPlayers >= 2) { say('done', 'bulk import already run', `${st.players} players, ${st.paidPlayers} paid`); return; }
+  }
+  if (!meetView) { say('skip', 'bulk import', 'desk v2 ran before this step existed: run on a fresh database'); return; }
+
+  const template = await raw(admin, 'GET', '/api/desk/excel-template');
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(template.buffer);
+  const sheet = wb.getWorksheet(L.SHEETS.players);
+  const col = (key) => L.FLAT_COLUMNS.findIndex((c) => c.key === key) + 1;
+  const lines = [
+    ...[rowFor(meetView, 'CHIRAG', 'DESKEXCEL', 3), rowFor(meetView, 'DHRUV', 'DESKEXCEL', 4)].map((r) => ({ r, team: TEAM, coach: COACH, pw: false })),
+    ...[rowFor(meetView, 'FARHAN', 'DESKBULK', 6), rowFor(meetView, 'GIRISH', 'DESKBULK', 7)].map((r) => ({ r, team: BULK_TEAM, coach: BULK, pw: true })),
+  ];
+  lines.forEach(({ r, team, coach, pw }, i) => {
+    const row = sheet.getRow(i + 2);
+    const set = {
+      number: i + 1, teamName: team, coachName: `${coach.firstName} ${coach.lastName}`, coachEmail: coach.email, coachPhone: coach.phone,
+      coachPassword: pw ? coach.password : null, playerPassword: pw ? coach.playerDefaultPassword : null,
+      playerName: `${r.firstName} ${r.lastName}`, dateOfBirth: r.dateOfBirth.split('-').reverse().join('/'), gender: r.gender, apparatus: r.apparatus[0],
+    };
+    Object.entries(set).forEach(([k, v]) => { if (v !== null) row.getCell(col(k)).value = v; });
+  });
+  const file = Buffer.from(await wb.xlsx.writeBuffer());
+  const q = (extra = '') => `?competitionId=${meet._id}&fileName=desk-bulk.xlsx${extra}`;
+
+  const previewed = await raw(admin, 'POST', `/api/desk/excel/preview${q()}`, file, XLSX);
+  if (!previewed.ok) fail('preview the bulk sheet', previewed);
+  const pv = dataOf(previewed);
+  const byName = (p, name) => p.teams.find((t) => t.teamName === name);
+  must(pv.totals.teams === 2 && pv.totals.mapped === 2 && pv.totals.new === 2 && pv.totals.critical === 0,
+    `bulk preview: 2 teams, 2 already mapped, 2 new (${JSON.stringify(pv.totals)})`);
+  must(byName(pv, TEAM)?.coach.state === 'existing' && byName(pv, BULK_TEAM)?.coach.state === 'new', 'bulk preview: existing coach found, new coach recognised');
+  must(!JSON.stringify(pv).includes(BULK.password), 'bulk preview never echoes a password');
+  must(!dataOf(await admin.get(`/api/desk/coaches?email=${encodeURIComponent(BULK.email)}`))?.coach, 'bulk preview saves nothing (no coach yet)');
+
+  const stale = await raw(admin, 'POST', `/api/desk/excel/start${q(`&expect=${'0'.repeat(32)}`)}`, file, XLSX);
+  must(stale.status === 409 && stale.body?.error?.details?.reason === 'PREVIEW_CHANGED', 'a stale preview is refused (409 PREVIEW_CHANGED)');
+
+  const started = await raw(admin, 'POST', `/api/desk/excel/start${q(`&expect=${pv.fingerprint}`)}`, file, XLSX);
+  if (!started.ok) fail('confirm the bulk import', started);
+  const results = dataOf(started).teams;
+  const mine = results.find((t) => t.teamName === TEAM);
+  const fresh = results.find((t) => t.teamName === BULK_TEAM);
+  must(mine?.state === 'all-mapped', `bulk import: ${TEAM} has nothing new (${mine?.state})`);
+  must(fresh?.state === 'ready' && fresh.added === 2 && fresh.draftId, `bulk import: ${BULK_TEAM} created with 2 players (${fresh?.state})`);
+
+  const form = dataOf(await admin.get(`/api/desk/drafts/${fresh.draftId}`));
+  must(form.rows.length === 2 && form.rows.every((r) => r.source === 'excel'), 'bulk form: 2 Excel rows');
+  const rows = form.rows.map((r) => ({
+    _id: r._id, firstName: r.firstName, lastName: r.lastName, dateOfBirth: r.dateOfBirth, gender: r.gender, ageGroup: r.ageGroup, apparatus: r.apparatus,
+  }));
+  const saved = dataOf(await admin.put(`/api/desk/drafts/${fresh.draftId}/rows`, { rows, guardianConsent: true }));
+  must(saved.blocking === 0, `bulk form passes review (${saved.blocking} blocking)`);
+  const submitted = await admin.post(`/api/desk/drafts/${fresh.draftId}/submit`, {});
+  if (!submitted.ok) fail('submit the bulk form', submitted);
+  must(dataOf(submitted).registration.fees.newPlayers === 2, 'bulk form priced for 2 new players');
+  const paid = await admin.post(`/api/desk/drafts/${fresh.draftId}/payment/discount`, { discountCode: code });
+  if (!paid.ok) fail('pay the bulk form', paid);
+  must(dataOf(await admin.get(`/api/desk/drafts/${fresh.draftId}/slip`)).players.length === 2, 'bulk slip: 2 Player IDs');
+
+  const again = dataOf(await raw(admin, 'POST', `/api/desk/excel/preview${q()}`, file, XLSX));
+  must(again.totals.mapped === 4 && again.totals.importable === 0 && again.totals.critical === 0,
+    'the same sheet again: all 4 already mapped, nothing to import, no error');
 }
 
 main().then(() => console.log('\n  desk v2: done\n')).catch((error) => {

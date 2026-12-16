@@ -38,12 +38,21 @@ const COACH = {
 // two runs' players look alike to the duplicate check.
 const tag = String(Date.now()).slice(-7).split('').map((d) => 'ABCDEFGHIJ'[Number(d)]).join('');
 
-/** Fill a downloaded template with two players, as a coach would. */
+/** Fill a downloaded template (MKXL2: one row per player, coach on each row) with two Pole players. */
 async function fillTemplate(buffer, players) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
   const sheet = wb.getWorksheet('Players');
-  players.forEach((p, i) => { sheet.getRow(i + 2).values = [p.first, p.last, p.dob, p.gender, '', 'Yes', '', '']; });
+  const col = {};
+  sheet.getRow(1).eachCell((cell, n) => { col[String(cell.value).replace(/\s*\(.*\)$/, '')] = n; });
+  players.forEach((p, i) => {
+    const row = sheet.getRow(i + 2);
+    const set = {
+      '#': i + 1, 'Team Name': COACH.team, 'Coach Name': `${COACH.first} ${COACH.last}`, 'Coach Email': COACH.email, 'Coach Phone': COACH.phone,
+      'Player Name': `${p.first} ${p.last}`, 'Date of Birth': p.dob.replace(/-/g, '/'), Gender: p.gender, Apparatus: 'Pole',
+    };
+    Object.entries(set).forEach(([header, v]) => { row.getCell(col[header]).value = v; });
+  });
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
@@ -123,7 +132,7 @@ test('walk-in desk: scan, Excel and register player, then unlock and pay only fo
     { first: 'chetan', last: `EXCEL${tag}`, dob: `15-06-${boy.year}`, gender: 'Male' },
     { first: 'darsh', last: `EXCEL${tag}`, dob: `16-06-${boy.year}`, gender: 'Male' },
   ]);
-  await page.locator('input[type=file][accept^=".xlsx"]').setInputFiles({ name: 'desk-ui.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsx });
+  await page.getByRole('tabpanel', { name: 'Excel' }).locator('input[type=file]').setInputFiles({ name: 'desk-ui.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsx });
   await expect(page.getByText(/desk-ui\.xlsx: 2 added/).first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/Excel row 2/).first()).toBeVisible();
 

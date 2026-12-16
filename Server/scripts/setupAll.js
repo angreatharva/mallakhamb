@@ -195,7 +195,7 @@ const STEPS = [
       + 'then refused a new form until it is UNLOCKED with a reason (History records it); '
       + 'the Excel template is filled, parsed (saves nothing), imported, and imported again '
       + '(adds nobody); one more typed player; only the 3 new players are priced, the late '
-      + 'fee per new player; slip and squad checked. Needs no OCR sidecar.',
+      + 'fee per new player; slip and squad checked; then one bulk sheet (MKXL2) imports a second team for a new coach (preview saves nothing, a stale preview is 409, the same sheet again maps all). Needs no OCR sidecar.',
   },
   {
     id: 'panels',
