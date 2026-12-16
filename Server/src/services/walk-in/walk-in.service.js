@@ -530,10 +530,14 @@ class WalkInService {
       return { ageGroup: eligible[0] || null, written: null };
     }
     const cop = ageGroupFromLabel(text);
-    if (cop) return { ageGroup: cop, written: cop };
+    const offered = row.gender ? this._offeredGroups(competition, row.gender) : [];
+    if (cop && (!row.gender || offered.includes(cop))) return { ageGroup: cop, written: cop };
+    // A custom group may carry a COP label ("Under 16") for the gender the COP group isn't run for.
     const norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const def = customAgeGroupsOf(competition).find((d) => norm(d.key) === norm(text) || norm(d.label) === norm(text));
+    const labelled = customAgeGroupsOf(competition).filter((d) => norm(d.key) === norm(text) || norm(d.label) === norm(text));
+    const def = labelled.find((d) => offered.includes(d.key)) || labelled[0];
     if (def) return { ageGroup: def.key, written: def.key };
+    if (cop) return { ageGroup: cop, written: cop };
     return { ageGroup: null, written: null, error: `"${text}" is not an age group at this competition` };
   }
 

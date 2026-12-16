@@ -349,3 +349,24 @@ describe('preview and import', () => {
     expect(teams[0].state).toBe('ready');
   });
 });
+
+describe('age group written on the sheet', () => {
+  test('"Under 16" uses the custom group when the meet runs the COP one only for the other gender (M.S.S.A, 2026-12-16)', async () => {
+    const { service } = build();
+    const competition = await meet({
+      ageGroups: [
+        { gender: 'Male', ageGroup: 'Under14' }, { gender: 'Female', ageGroup: 'Under14' },
+        { gender: 'Female', ageGroup: 'Under16' }, { gender: 'Male', ageGroup: 'CustomUnder16' },
+      ],
+      customAgeGroups: [{ key: 'CustomUnder16', label: 'Under 16', minAge: null, maxAge: 16 }],
+    });
+    const preview = await service.previewExcel(superAdmin(), competition._id, await sheet([
+      [...RAJESH, 'Swayam Kamble', ddmm(15), 'Male', 'Under 16', 'Pole'],
+      [...RAJESH, 'Palavi Wani', ddmm(15), 'Female', 'Under 16', 'Rope'],
+      [...RAJESH, 'Malhaar Athalye', ddmm(13), 'Male', 'Under 14', 'Pole'],
+    ]));
+    const rows = preview.teams[0].rows;
+    expect(rows.map((r) => r.status)).toEqual(['new', 'new', 'new']);
+    expect(rows.map((r) => r.ageGroup)).toEqual(['CustomUnder16', 'Under16', 'Under14']);
+  });
+});
