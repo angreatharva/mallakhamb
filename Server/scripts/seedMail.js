@@ -137,7 +137,8 @@ async function main() {
       .map((c) => [String(c._id), c.email]));
     const deskMissed = [];
     for (const row of deskRows) {
-      const mails = await mailTo(outbox, deskCoaches.get(String(row.coach)), { subject: 'Player ID for', wait: 0 });
+      // An Excel-imported form sends ONE "N Player IDs (team)" mail (071235b); typed forms send "Player ID for <name>".
+      const mails = await mailTo(outbox, deskCoaches.get(String(row.coach)), { subject: 'Player ID', wait: 0 });
       if (!mails.some((m) => m.text.includes(row.loginId))) deskMissed.push(row.loginId);
     }
     expectThat(deskMissed.length === 0, `desk coaches mailed their players' IDs (${deskRows.length})`,
