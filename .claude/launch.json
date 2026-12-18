@@ -298,6 +298,98 @@
       "cwd": "Web",
       "port": 5179,
       "//": "The SPA against api-certs (:5002)."
+    },
+    {
+      "name": "api-judging-loop",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "Object.assign(process.env,{PORT:'5100',MONGODB_URI:'mongodb://127.0.0.1:27017/brmc_replica_e2e',BACKUP_URI:'mongodb://127.0.0.1:27017/brmc_replica_e2e',NODE_ENV:'development',MIGRATE_ON_START:'false',RATE_LIMIT_ENABLED:'false',CSRF_ENABLED:'true',EMAIL_PROVIDER:'none',EMAIL_CAPTURE:'true',JWT_SECRET:'judging-loop-local-only-secret-0123456789abcdef',JWT_EXPIRES_IN:'24h',RAZORPAY_KEY_ID:'',RAZORPAY_KEY_SECRET:'',DISCOUNT_CODE_ENABLED:'true',DISCOUNT_CODE:'JUDGINGLOOP',KEEP_ALIVE:'false',OCR_URL:'',ENABLE_API_DOCS:'true',CLIENT_URL:'http://localhost:5174',FRONTEND_URL:'http://localhost:5174',CORS_ORIGINS:'http://localhost:5174'});require('child_process').spawn('npm',['start'],{cwd:'D:/Mallakhamb-Repo/wt-release/Server',stdio:'inherit',shell:true}).on('exit',c=>process.exit(c))"
+      ],
+      "cwd": "Server",
+      "port": 5100,
+      "//": "Judging e2e loop (docs/judging-e2e-loop/PLAN.md): branch worktree, LOCAL brmc_replica_e2e (anonymised copy of the BRMC Mumbai zonal meet), no mail."
+    },
+    {
+      "name": "web-judging-loop",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "process.env.VITE_API_URL='http://localhost:5100/api';require('child_process').spawn('npx',['vite','--port','5174','--strictPort'],{cwd:'D:/Mallakhamb-Repo/wt-release/Web',stdio:'inherit',shell:true}).on('exit',c=>process.exit(c))"
+      ],
+      "cwd": "Web",
+      "port": 5174,
+      "//": "SPA for api-judging-loop (:5100)."
+    },
+    {
+      "name": "api-judging-loop-here",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "Object.assign(process.env,{PORT:'5100',MONGODB_URI:'mongodb://127.0.0.1:27017/brmc_replica_e2e',BACKUP_URI:'mongodb://127.0.0.1:27017/brmc_replica_e2e',NODE_ENV:'development',MIGRATE_ON_START:'false',RATE_LIMIT_ENABLED:'false',CSRF_ENABLED:'true',EMAIL_PROVIDER:'none',EMAIL_CAPTURE:'true',JWT_SECRET:'judging-loop-local-only-secret-0123456789abcdef',JWT_EXPIRES_IN:'24h',RAZORPAY_KEY_ID:'',RAZORPAY_KEY_SECRET:'',DISCOUNT_CODE_ENABLED:'true',DISCOUNT_CODE:'JUDGINGLOOP',KEEP_ALIVE:'false',OCR_URL:'',ENABLE_API_DOCS:'true',CLIENT_URL:'http://localhost:5174',FRONTEND_URL:'http://localhost:5174',CORS_ORIGINS:'http://localhost:5174'});require('child_process').spawn('npm',['start'],{stdio:'inherit',shell:true}).on('exit',c=>process.exit(c))"
+      ],
+      "cwd": "Server",
+      "port": 5100,
+      "//": "Like api-judging-loop, but THIS checkout's Server against the local brmc_replica_e2e."
+    },
+    {
+      "name": "web-judging-loop-here",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "process.env.VITE_API_URL='http://localhost:5100/api';require('child_process').spawn('npx',['vite','--port','5174','--strictPort'],{stdio:'inherit',shell:true}).on('exit',c=>process.exit(c))"
+      ],
+      "cwd": "Web",
+      "port": 5174,
+      "//": "Like web-judging-loop, but THIS checkout's Web (uncommitted changes) against api-judging-loop (:5100)."
+    },
+    {
+      "name": "api-overall-check",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "Object.assign(process.env,{PORT:'5102',MONGODB_URI:'mongodb://127.0.0.1:27017/overall_live_check',BACKUP_URI:'mongodb://127.0.0.1:27017/overall_live_check',NODE_ENV:'development',MIGRATE_ON_START:'false',RATE_LIMIT_ENABLED:'false',CSRF_ENABLED:'true',EMAIL_PROVIDER:'none',EMAIL_CAPTURE:'true',JWT_SECRET:'overall-check-local-only-secret-0123456789abcdef',JWT_EXPIRES_IN:'24h',RAZORPAY_KEY_ID:'',RAZORPAY_KEY_SECRET:'',DISCOUNT_CODE_ENABLED:'false',KEEP_ALIVE:'false',OCR_URL:'',ENABLE_API_DOCS:'true',CLIENT_URL:'http://localhost:5176',FRONTEND_URL:'http://localhost:5176',CORS_ORIGINS:'http://localhost:5176'});require('child_process').spawn('npm',['start'],{stdio:'inherit',shell:true}).on('exit',c=>process.exit(c))"
+      ],
+      "cwd": "Server",
+      "port": 5102,
+      "//": "THIS checkout's Server on overall_live_check: a local throw-away copy of the live DB (no mail, no payments).",
+      "autoPort": false
+    },
+    {
+      "name": "web-overall-check",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "process.env.VITE_API_URL='http://localhost:5102/api';require('child_process').spawn('npx',['vite','--port','5176','--strictPort'],{stdio:'inherit',shell:true}).on('exit',c=>process.exit(c))"
+      ],
+      "cwd": "Web",
+      "port": 5176,
+      "//": "SPA for api-overall-check (:5102).",
+      "autoPort": false
+    },
+    {
+      "name": "api-dec14-check",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "Object.assign(process.env,{PORT:'5104',MONGODB_URI:'mongodb://127.0.0.1:27017/mallakhamb_dec14_check',BACKUP_URI:'mongodb://127.0.0.1:27017/mallakhamb_dec14_check',NODE_ENV:'development',MIGRATE_ON_START:'false',RATE_LIMIT_ENABLED:'false',EMAIL_PROVIDER:'none',EMAIL_CAPTURE:'true',JWT_SECRET:require('crypto').randomBytes(32).toString('hex'),RAZORPAY_KEY_ID:'',RAZORPAY_KEY_SECRET:'',DISCOUNT_CODE_ENABLED:'false',KEEP_ALIVE:'false',OCR_URL:'',CLIENT_URL:'http://localhost:5181',FRONTEND_URL:'http://localhost:5181',CORS_ORIGINS:'http://localhost:5181'});require('child_process').spawn('npm',['start'],{stdio:'inherit',shell:true}).on('exit',c=>process.exit(c))"
+      ],
+      "cwd": "Server",
+      "port": 5104,
+      "//": "Browser check of the 2026-12-14 changes: THIS checkout's Server on the throw-away mallakhamb_dec14_check (copy of mallakhamb_local_e2e). Sign-ins in Server/dec14-check.local (git-ignored).",
+      "autoPort": false
+    },
+    {
+      "name": "web-dec14-check",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "process.env.VITE_API_URL='http://localhost:5104/api';require('child_process').spawn('npx',['vite','--port','5181','--strictPort'],{stdio:'inherit',shell:true}).on('exit',c=>process.exit(c))"
+      ],
+      "cwd": "Web",
+      "port": 5181,
+      "//": "SPA for api-dec14-check (:5104).",
+      "autoPort": false
     }
   ]
 }
