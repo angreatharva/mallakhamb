@@ -70,7 +70,8 @@ export const ResponsiveIndividualRankings = ({
         const bonus = slips.reduce((acc, s) => acc + (Number(s.bonusScore) || 0), 0) / len;
         return { difficulty: diff, combination: comb, execution: exec, bonus: bonus };
       }
-      const sb = p.scoreBreakdown || {};
+      // Absent: the stored breakdown carries the schema's 1.60 combination default.
+      const sb = (!p.isAbsent && p.scoreBreakdown) || {};
       return {
         difficulty: Number(sb.difficulty?.total) || 0,
         combination: Number(sb.combination?.total) || 0,

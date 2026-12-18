@@ -1692,6 +1692,13 @@ class ScoringService {
         judgeScores: { seniorJudge: 0, judge1: 0, judge2: 0, judge3: 0, judge4: 0 },
         judgeSlips: [],
         breakdown: null,
+        // Not the schema default, whose combination is the full 1.60.
+        scoreBreakdown: {
+          difficulty: { aClass: 0, bClass: 0, cClass: 0, total: 0 },
+          combination: { fullApparatusUtilization: false, rightLeftExecution: false, forwardBackwardFlexibility: false, minimumElementCount: false, total: 0 },
+          execution: 0,
+          originality: 0,
+        },
         executionAverage: 0,
         baseScore: 0,
         baseScoreApplied: false,

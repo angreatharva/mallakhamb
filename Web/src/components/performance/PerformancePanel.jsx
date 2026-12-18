@@ -32,7 +32,8 @@ const ScorePart = ({ label, value, tone }) => (
 const parseBreakdown = (player) => {
   const fromSlips = averageSlipBreakdown(player.judgeSlips, player.panelSize);
   if (fromSlips) return fromSlips;
-  const sb = player.scoreBreakdown || {};
+  // Absent: no slips, and the stored breakdown carries the schema's 1.60 combination default.
+  const sb = (!player.isAbsent && player.scoreBreakdown) || {};
   return {
     difficulty:  Number(sb.difficulty?.total) || 0,
     combination: Number(sb.combination?.total) || 0,

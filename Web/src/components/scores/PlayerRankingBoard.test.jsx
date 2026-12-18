@@ -67,4 +67,10 @@ describe('PlayerRankingBoard — score breakdown', () => {
     expect(pill('Execution')).toBe('2.70');
     expect(screen.getByText('Averaged from 3 judge slips')).toBeInTheDocument();
   });
+
+  it('absent: every section 0, not the stored 1.60 combination default', () => {
+    render(<PlayerRankingBoard players={[{ ...row(3, []), finalScore: 0, isAbsent: true,
+      scoreBreakdown: { difficulty: { total: 0 }, combination: { total: 1.6 }, execution: 0, originality: 0 } }]} />);
+    ['Difficulty', 'Combination', 'Execution', 'Originality'].forEach((label) => expect(pill(label)).toBe('0.00'));
+  });
 });
