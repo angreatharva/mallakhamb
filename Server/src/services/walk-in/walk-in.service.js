@@ -1731,13 +1731,13 @@ class WalkInService {
   }
 
   /**
-   * A reopened team with nobody new to pay for: lock it again at no charge
-   * (CoachService.resubmitPaidTeam refuses if anyone still owes).
+   * A reopened team with nobody new to pay for, or any team at a free (₹0)
+   * meet: submit at no charge (CoachService.resubmitPaidTeam refuses if anyone owes).
    */
   async resubmitPaid(actor, draftId) {
     const { coachId, competitionId } = await this._payable(actor, draftId);
     const result = await this.coachService.resubmitPaidTeam(coachId, competitionId);
-    await this._markPaid(actor, draftId, 'already-paid');
+    await this._markPaid(actor, draftId, result.freeEntry ? 'free' : 'already-paid');
     return { ...result, draft: await this.view(actor, draftId) };
   }
 

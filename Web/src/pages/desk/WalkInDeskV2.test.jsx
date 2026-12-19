@@ -123,4 +123,13 @@ describe('DeskPayStep: only new players are charged', () => {
     })} />);
     expect(screen.getByRole('button', { name: /nothing new to pay/ })).toBeInTheDocument();
   });
+
+  it('free meet (₹0 fee): submit without payment, no Razorpay', () => {
+    render(<DeskPayStep onDraft={vi.fn()} draft={draft({
+      status: 'submitted',
+      registration: { players: 3, paidPlayers: 0, amountDue: 0, fees: { newPlayers: 3, paidPlayers: 0, entryFees: 0, lateFeePerPlayer: 0, lateFeeTotal: 0, total: 0 } },
+    })} />);
+    expect(screen.getByRole('button', { name: /no entry fee/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Take payment/ })).not.toBeInTheDocument();
+  });
 });

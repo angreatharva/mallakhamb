@@ -388,4 +388,12 @@ describe('a team the Super Admin reopened (owner, 2026-11-17)', () => {
     const never = buildService();
     await expect(never.service.resubmitPaidTeam(COACH_ID, COMPETITION_ID)).rejects.toThrow(/has not paid yet/);
   });
+
+  it('a free meet (₹0 fee) submits a team that never paid, inside the window only', async () => {
+    const free = buildService({ competitionOverrides: { playerFee: 0 } });
+    await expect(free.service.resubmitPaidTeam(COACH_ID, COMPETITION_ID)).resolves.toMatchObject({ submitted: true, amountPaid: 0 });
+    expect(free.transactions[0]).toMatchObject({ amount: 0, metadata: { freeEntry: true } });
+    const early = buildService({ competitionOverrides: { playerFee: 0, registrationOpenDate: new Date('2099-01-01T00:00:00.000Z') } });
+    await expect(early.service.resubmitPaidTeam(COACH_ID, COMPETITION_ID)).rejects.toThrow(/opens on/);
+  });
 });

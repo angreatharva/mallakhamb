@@ -907,16 +907,19 @@ class CoachService extends UserService {
     if (registeredTeam.isSubmitted) {
       return { coachId, competitionId, submitted: true, alreadySubmitted: true, amountPaid: 0 };
     }
-    if (!(registeredTeam.paidEntries || []).length) {
-      throw new ValidationError('This team has not paid yet — use Pay Fees to submit it.');
-    }
     if (!(registeredTeam.players || []).length) {
       throw new ValidationError('Add at least one player before submitting the team.');
     }
     const now = new Date();
+    // A team that never paid can only come here when the meet is free (₹0
+    // player fee); it gets the registration window a paid entry would.
+    const freeEntry = !(registeredTeam.paidEntries || []).length;
+    if (freeEntry) assertPaymentWindowOpen(competition, now);
     const amount = calculateTeamPaymentAmount(registeredTeam.players, competition, now, registeredTeam.paidEntries);
     if (amount !== 0) {
-      throw new ValidationError(`₹${amount} is still due for the players added since the team was paid — use Pay Fees.`);
+      throw new ValidationError(freeEntry
+        ? 'This team has not paid yet — use Pay Fees to submit it.'
+        : `₹${amount} is still due for the players added since the team was paid — use Pay Fees.`);
     }
     await this.competitionRepository.updateRegistrationFields(competitionId, registeredTeam.team, {
       isSubmitted: true,
@@ -935,14 +938,16 @@ class CoachService extends UserService {
         team: registeredTeam.team,
         coach: coachId,
         paymentStatus: 'completed',
-        description: `Team ${team?.name || '(unnamed)'} submitted again after a reopen — every player already paid`,
-        metadata: { resubmitted: true, playerCount: registeredTeam.players.length, submittedAt: now },
+        description: freeEntry
+          ? `Team ${team?.name || '(unnamed)'} submitted — the meet charges no fee`
+          : `Team ${team?.name || '(unnamed)'} submitted again after a reopen — every player already paid`,
+        metadata: { resubmitted: !freeEntry, freeEntry, playerCount: registeredTeam.players.length, submittedAt: now },
       }]);
     }
     this.logger?.info?.('Reopened team submitted again, nothing to pay', {
       coachId, competitionId, teamId: registeredTeam.team, playerCount: registeredTeam.players.length,
     });
-    return { coachId, competitionId, submitted: true, amountPaid: 0 };
+    return { coachId, competitionId, submitted: true, amountPaid: 0, freeEntry };
   }
 
   /**

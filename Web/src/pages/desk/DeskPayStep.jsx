@@ -24,6 +24,9 @@ const DeskPayStep = ({ draft, onDraft }) => {
   // A team the Super Admin reopened: these players paid before and owe nothing.
   const paidPlayers = draft.registration?.paidPlayers ?? 0;
   const nothingNewToPay = paidPlayers > 0 && due === 0 && players > 0;
+  // A free meet (₹0 fee, no late fee yet): Razorpay has no ₹0 order.
+  const freeEntry = paidPlayers === 0 && due === 0 && players > 0;
+  const submitWithoutPayment = nothingNewToPay || freeEntry;
   const late = draft.competition.feePhase === 'late';
   // New players' fees and the late fee on each of them (paid players excluded).
   const fees = draft.registration?.fees || null;
@@ -90,7 +93,7 @@ const DeskPayStep = ({ draft, onDraft }) => {
     setProcessing(true);
     try {
       const res = await deskAPI.resubmitPaid(draft._id);
-      toast.success('Entry submitted — nothing new to pay');
+      toast.success(freeEntry ? 'Entry submitted — no entry fee' : 'Entry submitted — nothing new to pay');
       onDraft(res.data?.data?.draft);
     } catch (error) {
       toast.error(errorText(error, 'Could not submit the entry'));
@@ -128,13 +131,13 @@ const DeskPayStep = ({ draft, onDraft }) => {
           Past the fee deadline: {rupees(draft.competition.lateFeePerPlayer)} per player is included.
         </Notice>
       )}
-      {nothingNewToPay ? (
-        <Button icon={CheckCircle} loading={processing} onClick={resubmit}>Submit entry — nothing new to pay</Button>
+      {submitWithoutPayment ? (
+        <Button icon={CheckCircle} loading={processing} onClick={resubmit}>{freeEntry ? 'Submit entry — no entry fee' : 'Submit entry — nothing new to pay'}</Button>
       ) : (
         <Button icon={CreditCard} loading={processing} onClick={pay}>Take payment · {rupees(due)}</Button>
       )}
 
-      {!nothingNewToPay && (
+      {!submitWithoutPayment && (
       <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
         <Field id="desk-discount" label="Discount code (if the coach has one)">
           <Input autoComplete="off" value={code} onChange={(e) => { setCode(e.target.value); setQuote(null); }} />
