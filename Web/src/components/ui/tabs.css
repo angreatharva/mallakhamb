@@ -68,3 +68,13 @@
 @media (min-width: 1024px) and (pointer: fine) { .ui-segment { min-height: calc(var(--control-h-mouse) - 4px); } }
 .ui-segment:hover { color: var(--fg); }
 .ui-segment[aria-checked='true'] { background: rgb(var(--ink)); color: rgb(var(--bg)); }
+
+/* Section-sized tabs (coach dashboard): the type of a display-s heading, bold. */
+.ui-tabs--display .ui-tab {
+  font-family: var(--type-display-s-family);
+  font-size: var(--type-display-s-size);
+  letter-spacing: var(--type-display-s-tracking);
+  text-transform: var(--type-display-s-transform);
+  font-weight: 700;
+  min-height: 52px;
+}

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef, useCallback } from 'react';
 import { Trophy, UserPlus, Search, Trash2, Check, CheckCircle, Save, GripVertical, ScanLine } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
@@ -31,17 +31,20 @@ import {
  * to sit at the bottom. The tab lives in the URL (?tab=scores) so a refresh
  * stays on it.
  */
-const DASHBOARD_TABS = [{ id: 'team', label: 'Team' }, { id: 'scores', label: 'Scores' }];
+const DASHBOARD_TABS = [{ id: 'team', label: 'Team' }, { id: 'scores', label: 'Scores' }, { id: 'stats', label: 'Stats' }];
+// The profile's Squad stats, opened on the meet picked in the header (lazy: it pulls in the charts).
+const CoachStats = lazy(() => import('@/pages/shared/stats/CoachStats'));
 import { AppHeader } from '@/components/shell';
 
 const CoachDashboard = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab = searchParams.get('tab') === 'scores' ? 'scores' : 'team';
+  const tab = DASHBOARD_TABS.some((t) => t.id === searchParams.get('tab')) ? searchParams.get('tab') : 'team';
   // `replace`: switching tabs is not a page the Back button should walk through.
   const setTab = (next) => setSearchParams((prev) => {
     const params = new URLSearchParams(prev);
     if (next === 'team') params.delete('tab'); else params.set('tab', next);
+    ['meet', 'app', 'team', 'athlete'].forEach((key) => params.delete(key)); // the Stats tab's filters
     return params;
   }, { replace: true });
   const location = useLocation();
@@ -578,16 +581,6 @@ const CoachDashboard = () => {
         <CompetitionDisplay />
         <CompetitionLockBanner />
 
-        <Tabs label="Team dashboard sections" idBase="coach-dashboard" value={tab} onChange={setTab} tabs={DASHBOARD_TABS} />
-
-        {tab === 'team' && (
-        <TabPanel idBase="coach-dashboard" tabId="team" className="grid gap-6 outline-none">
-        {/* Players with no email who need their coach: resets and email additions. Only when there are any. */}
-        <AccountRequestsPanel api={coachAPI.accountRequests} hideWhenEmpty />
-
-        {/* Co-coaches of this team, or whose team this co-coach works on. Only when there are any. */}
-        <CoCoachesPanel />
-
         {/* Team header */}
         <Panel className="grid gap-4">
           <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
@@ -647,6 +640,16 @@ const CoachDashboard = () => {
           )}
         </Panel>
 
+        <Tabs label="Team dashboard sections" idBase="coach-dashboard" value={tab} onChange={setTab} tabs={DASHBOARD_TABS} className="ui-tabs--display" />
+
+        {tab === 'team' && (
+        <TabPanel idBase="coach-dashboard" tabId="team" className="grid gap-6 outline-none">
+        {/* Players with no email who need their coach: resets and email additions. Only when there are any. */}
+        <AccountRequestsPanel api={coachAPI.accountRequests} hideWhenEmpty />
+
+        {/* Co-coaches of this team, or whose team this co-coach works on. Only when there are any. */}
+        <CoCoachesPanel />
+
         {/* Key numbers */}
         <div className="grid grid-cols-2 gap-4">
           <Panel><Stat label="Total Players" value={team.players?.length || 0} /></Panel>
@@ -693,6 +696,14 @@ const CoachDashboard = () => {
             emptyLabel="No finalized scores for this competition yet."
           />
         )}
+        </TabPanel>
+        )}
+
+        {tab === 'stats' && (
+        <TabPanel idBase="coach-dashboard" tabId="stats" className="grid gap-6 outline-none">
+          <Suspense fallback={<p className="type-body-s text-fg-muted m-0" role="status">Loading stats…</p>}>
+            <CoachStats defaultMeet={currentCompetition?._id ? String(currentCompetition._id) : 'all'} />
+          </Suspense>
         </TabPanel>
         )}
       </div>

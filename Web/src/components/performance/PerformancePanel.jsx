@@ -4,6 +4,8 @@ import { publicAPI } from '@/services/index.js';
 import { averageSlipBreakdown, describeSlipAverage } from '@/utils/scoring/copRules';
 import { EmptyState, ErrorState, Heading, Panel, Tag, TextLink } from '@/components/ui';
 import { RankBadge, SkeletonRow } from '@/components/scores/PlayerRankingBoard';
+import { rowsFromPublicScores, sortByRank } from '@/components/scores/scoreRows';
+import { ALL_AGE_GROUPS, ageGroupLabel } from '@/hooks/useAgeGroups';
 
 // ─── Design constants ─────────────────────────────────────────────────────────
 const COMP_TYPE_LABELS = {
@@ -98,14 +100,13 @@ const PlayerScoreRow = ({ player, rank, highlightPlayerId, apparatus }) => {
 };
 
 // ─── Apparatus Section ────────────────────────────────────────────────────────
-const ApparatusSection = ({ apparatus, players, highlightPlayerId, selfOnly = false }) => {
-  const sorted = [...players].sort((a, b) => Number(b.finalScore || 0) - Number(a.finalScore || 0));
-
-  const rankedPlayers = sorted.map((player, idx) => ({ ...player, rank: idx + 1 }));
-
+// `players` are this team's rows only; `rank` is the server's placing in the
+// whole category (every team), `fieldSize` how many competed in it.
+const ApparatusSection = ({ apparatus, players, fieldSize, highlightPlayerId, selfOnly = false }) => {
+  const ranked = sortByRank(players);
   const displayPlayers = selfOnly && highlightPlayerId
-    ? rankedPlayers.filter(p => String(p.playerId) === String(highlightPlayerId))
-    : rankedPlayers;
+    ? ranked.filter(p => String(p.playerId) === String(highlightPlayerId))
+    : ranked;
 
   if (displayPlayers.length === 0) return null;
 
@@ -115,8 +116,8 @@ const ApparatusSection = ({ apparatus, players, highlightPlayerId, selfOnly = fa
         <span className="sb-app__name">{apparatus}</span>
         <span className="type-caption text-fg-muted">
           {selfOnly
-            ? `Rank #${displayPlayers[0]?.rank} out of ${sorted.length} competitors`
-            : `${sorted.filter(p => p.isFinalized).length} / ${sorted.length} finalized`}
+            ? `Rank #${displayPlayers[0]?.rank ?? '—'} out of ${fieldSize} competitors`
+            : `Ranks out of ${fieldSize} competitors in this category`}
         </span>
       </div>
       <div className="space-y-2">
@@ -124,7 +125,7 @@ const ApparatusSection = ({ apparatus, players, highlightPlayerId, selfOnly = fa
           <PlayerScoreRow
             key={`${player.playerId}-${idx}`}
             player={player}
-            rank={player.rank}
+            rank={Number.isFinite(player.rank) ? player.rank : idx + 1}
             apparatus={null}
             highlightPlayerId={highlightPlayerId}
           />
@@ -134,12 +135,14 @@ const ApparatusSection = ({ apparatus, players, highlightPlayerId, selfOnly = fa
   );
 };
 
+const docTeamId = (doc) => String(doc.teamId?._id || doc.teamId || doc.team?._id || '');
+const ageOrder = (ag) => { const i = ALL_AGE_GROUPS.indexOf(ag); return i === -1 ? ALL_AGE_GROUPS.length : i; };
+
 // ─── PerformancePanel ─────────────────────────────────────────────────────────
 /**
  * Props:
  *  - competitionId       string  — ID of current competition
  *  - competitionTypes    string[] — e.g. ["competition_1", "competition_2"]
- *  - apparatusConfig     object  — { competition_1: ["Pole Mallakhamb", ...], ... }
  *  - teamId              string  — filters results to one team (coach view), required
  *  - highlightPlayerId   string? — player ID to highlight (player's own view)
  *  - selfOnly            boolean — if true, shows only highlightPlayerId's scores
@@ -151,7 +154,6 @@ const ApparatusSection = ({ apparatus, players, highlightPlayerId, selfOnly = fa
 const PerformancePanel = ({
   competitionId,
   competitionTypes = [],
-  apparatusConfig = {},
   teamId,
   highlightPlayerId,
   selfOnly = false,
@@ -161,7 +163,7 @@ const PerformancePanel = ({
   emptyLabel = 'No finalized scores yet for this competition.',
 }) => {
   const [activeTab, setActiveTab] = useState(null);
-  const [scoresByApparatus, setScoresByApparatus] = useState({});
+  const [groups, setGroups] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
@@ -172,54 +174,47 @@ const PerformancePanel = ({
     }
   }, [competitionTypes]);
 
+  /*
+   * Real placings: the server ranks within whatever set it is asked for, so a
+   * team-scoped query would rank the squad only against itself. Ask for each
+   * of the team's categories (gender + age group) unscoped, keep the server's
+   * rank, then keep only this team's rows.
+   */
   const fetchScoresForTab = useCallback(async (compType) => {
     if (!competitionId || !teamId || !compType) return;
-    const apparatuses = (apparatusConfig[compType] || []);
-    if (apparatuses.length === 0) {
-      setScoresByApparatus({});
-      return;
-    }
-
     setLoading(true);
     setError(null);
-
     try {
-      // Fetch for each apparatus in parallel
-      const results = await Promise.allSettled(
-        apparatuses.map(app =>
-          publicAPI.getScores({
-            competitionId,
-            teamId,
-            competitionType: compType,
-            apparatus: app,
-            ...(gender ? { gender } : {}),
-            ...(ageGroup ? { ageGroup } : {}),
-          }).then(res => ({ apparatus: app, data: res.data?.data || res.data?.scores || [] }))
-        )
-      );
-
-      const merged = {};
-      for (const result of results) {
-        if (result.status === 'fulfilled') {
-          const { apparatus, data } = result.value;
-          const players = [];
-          for (const entry of data) {
-            for (const ps of (entry.playerScores || [])) {
-              players.push({ ...ps, teamName: ps.teamName || entry.teamName });
-            }
-          }
-          if (players.length > 0) {
-            merged[apparatus] = players;
-          }
-        }
+      let categories;
+      if (gender && ageGroup) {
+        categories = [{ gender, ageGroup }];
+      } else {
+        const own = await publicAPI.getScores({ competitionId, teamId, competitionType: compType });
+        const docs = own.data?.data || own.data?.scores || [];
+        categories = [...new Map(docs.map(d => [`${d.gender}|${d.ageGroup}`, { gender: d.gender, ageGroup: d.ageGroup }])).values()];
       }
-      setScoresByApparatus(merged);
+      categories.sort((a, b) => (a.gender === b.gender ? 0 : a.gender === 'Male' ? -1 : 1) || ageOrder(a.ageGroup) - ageOrder(b.ageGroup));
+
+      const results = await Promise.all(categories.map(async (cat) => {
+        const res = await publicAPI.getScores({ competitionId, competitionType: compType, gender: cat.gender, ageGroup: cat.ageGroup });
+        const docs = res.data?.data || res.data?.scores || [];
+        const all = rowsFromPublicScores(docs);
+        const mine = rowsFromPublicScores(docs.filter(d => docTeamId(d) === String(teamId)));
+        const apparatus = {};
+        for (const row of mine) {
+          const app = row.apparatus || 'Apparatus';
+          apparatus[app] ||= { players: [], fieldSize: all.filter(r => r.apparatus === row.apparatus).length };
+          apparatus[app].players.push(row);
+        }
+        return { ...cat, apparatus };
+      }));
+      setGroups(results.filter(g => Object.keys(g.apparatus).length > 0));
     } catch (err) {
       setError('Failed to load scores.');
     } finally {
       setLoading(false);
     }
-  }, [competitionId, teamId, apparatusConfig, gender, ageGroup]);
+  }, [competitionId, teamId, gender, ageGroup]);
 
   useEffect(() => {
     if (activeTab) {
@@ -236,12 +231,11 @@ const PerformancePanel = ({
 
   if (!competitionId || competitionTypes.length === 0) return null;
 
-  const hasScores = Object.entries(scoresByApparatus).some(([apparatus, players]) => {
-    if (selfOnly && highlightPlayerId) {
-      return players.some(p => String(p.playerId) === String(highlightPlayerId));
-    }
-    return players.length > 0;
-  });
+  const hasScores = groups.some(g => Object.values(g.apparatus).some(({ players }) => (
+    selfOnly && highlightPlayerId
+      ? players.some(p => String(p.playerId) === String(highlightPlayerId))
+      : players.length > 0
+  )));
 
   return (
     <Panel flush className="overflow-hidden ui-fade-in">
@@ -291,14 +285,24 @@ const PerformancePanel = ({
           </EmptyState>
         ) : (
           <div key={activeTab} className="ui-fade-in">
-            {Object.entries(scoresByApparatus).map(([apparatus, players]) => (
-              <ApparatusSection
-                key={apparatus}
-                apparatus={apparatus}
-                players={players}
-                highlightPlayerId={highlightPlayerId}
-                selfOnly={selfOnly}
-              />
+            {groups.map(g => (
+              <section key={`${g.gender}-${g.ageGroup}`} className="mb-8 last:mb-0">
+                {!(gender && ageGroup) && (
+                  <Heading level={3} step="display-s" className="mb-4">
+                    {g.gender === 'Female' ? 'Girls' : 'Boys'} · {ageGroupLabel(g.ageGroup)}
+                  </Heading>
+                )}
+                {Object.entries(g.apparatus).map(([apparatus, { players, fieldSize }]) => (
+                  <ApparatusSection
+                    key={apparatus}
+                    apparatus={apparatus}
+                    players={players}
+                    fieldSize={fieldSize}
+                    highlightPlayerId={highlightPlayerId}
+                    selfOnly={selfOnly}
+                  />
+                ))}
+              </section>
             ))}
           </div>
         )}

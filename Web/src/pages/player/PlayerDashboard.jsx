@@ -335,7 +335,6 @@ const PlayerDashboard = () => {
           <PerformancePanel
             competitionId={currentCompetition._id}
             competitionTypes={currentCompetition.competitionTypes || []}
-            apparatusConfig={currentCompetition.apparatusConfig || {}}
             teamId={player.team._id || player.team.id || (typeof player.team === 'string' ? player.team : '')}
             highlightPlayerId={player._id || player.id}
             selfOnly={true}

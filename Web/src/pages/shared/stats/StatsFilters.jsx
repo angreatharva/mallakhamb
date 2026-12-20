@@ -37,8 +37,8 @@ const StatsFilters = ({ meets, meet, onMeet, apparatus = null, selected = new Se
       <fieldset className="grid gap-1 border-0 p-0 m-0">
         <legend className="type-tag text-fg-secondary mb-1">Apparatus</legend>
         <div className="flex flex-wrap gap-2">
-          {apparatus.map((key) => {
-            const on = selected.size === 0 || selected.has(key);
+          {['all', ...apparatus].map((key) => {
+            const on = key === 'all' ? selected.size === 0 : selected.size > 0 && selected.has(key);
             return (
               <button
                 key={key}
@@ -49,8 +49,8 @@ const StatsFilters = ({ meets, meet, onMeet, apparatus = null, selected = new Se
                 style={{ opacity: on ? 1 : 0.6 }}
               >
                 <span className="ui-btn__label inline-flex items-center gap-2">
-                  <span className="viz-swatch" style={{ background: viz(APPARATUS[key].slot) }} aria-hidden="true" />
-                  {apparatusLabel(key)}
+                  {key !== 'all' && <span className="viz-swatch" style={{ background: viz(APPARATUS[key].slot) }} aria-hidden="true" />}
+                  {key === 'all' ? 'All' : apparatusLabel(key)}
                 </span>
               </button>
             );

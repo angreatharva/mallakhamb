@@ -55,7 +55,9 @@ describe('Coach dashboard tabs', () => {
     fireEvent.click(await screen.findByRole('tab', { name: 'Scores' }));
     expect(screen.getByText('Team Performance')).toBeInTheDocument();
     expect(screen.getByText('Qualified finals')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Pay Fees/ })).toBeNull();
+    // The team block (with its actions) sits above the tabs, so it stays on every tab.
+    expect(screen.getByRole('button', { name: /Pay Fees/ })).toBeInTheDocument();
+    expect(screen.queryByText('Total Players')).toBeNull();
     expect(screen.getByTestId('search')).toHaveTextContent('?tab=scores');
   });
 

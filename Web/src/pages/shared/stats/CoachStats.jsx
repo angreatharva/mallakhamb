@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import PropTypes from 'prop-types';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Medal, TrendingUp, Trophy, Users } from 'lucide-react';
 import { statsAPI } from '@/services/api';
@@ -24,7 +25,7 @@ const shareFill = (share, slot, [lo, hi]) => viz(slot, 0.18 + 0.82 * ((share - l
  * The coach's Stats tab: the squad across every meet (or one meet in detail),
  * with any athlete opened into the same career view a player sees.
  */
-const CoachStats = () => {
+const CoachStats = ({ defaultMeet = 'all' }) => {
   const [params, setParams] = useSearchParams();
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
@@ -45,7 +46,7 @@ const CoachStats = () => {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const meet = params.get('meet') || 'all';
+  const meet = params.get('meet') || defaultMeet;
   const team = params.get('team') || 'all';
   const athlete = params.get('athlete');
   const appParam = params.get('app') || '';
@@ -56,7 +57,9 @@ const CoachStats = () => {
 
   const setParam = (key, value, empty = 'all') => {
     const next = new URLSearchParams(params);
-    if (!value || value === empty) next.delete(key); else next.set(key, value);
+    // `meet` falls back to `defaultMeet`, so 'all' has to be written out when that is not the default.
+    const fallback = key === 'meet' ? defaultMeet : empty;
+    if (!value || value === fallback) next.delete(key); else next.set(key, value);
     setParams(next, { replace: key !== 'athlete' });
   };
 
@@ -84,7 +87,7 @@ const CoachStats = () => {
       onMeet={(v) => setParam('meet', v)}
       apparatus={available}
       selected={selected}
-      onToggleApparatus={(key) => toggleApparatus(params, setParams, key, available)}
+      onToggleApparatus={(key) => toggleApparatus(params, setParams, key)}
       teams={data.teams}
       team={team}
       onTeam={(v) => setParam('team', v)}
@@ -364,5 +367,7 @@ function SquadAtMeet({ performances, checklists, onOpen }) {
     </div>
   );
 }
+
+CoachStats.propTypes = { defaultMeet: PropTypes.string };
 
 export default CoachStats;

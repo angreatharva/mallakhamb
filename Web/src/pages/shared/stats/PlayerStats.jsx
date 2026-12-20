@@ -13,14 +13,13 @@ import { apparatusPresent, filterPerformances } from './statsModel';
 /** `?app=Pole Mallakhamb,Rope Mallakhamb` ↔ a Set. Empty = every apparatus. */
 export const readApparatus = (params) => new Set((params.get('app') || '').split(',').filter(Boolean));
 
-/** Toggle one apparatus in the URL, never leaving all of them switched off. */
-export function toggleApparatus(params, setParams, key, available) {
-  const current = readApparatus(params);
-  const on = current.size === 0 ? new Set(available) : current;
-  if (on.has(key)) on.delete(key); else on.add(key);
+/**
+ * Pick one apparatus (or 'all'). A single choice: the old multi-toggle started
+ * with every apparatus "on", so clicking Rope switched Rope OFF and showed Pole.
+ */
+export function toggleApparatus(params, setParams, key) {
   const next = new URLSearchParams(params);
-  if (on.size === 0 || on.size === available.length) next.delete('app');
-  else next.set('app', [...on].join(','));
+  if (key === 'all') next.delete('app'); else next.set('app', key);
   setParams(next, { replace: true });
 }
 
@@ -89,7 +88,7 @@ const PlayerStats = () => {
         onMeet={setMeet}
         apparatus={available}
         selected={selected}
-        onToggleApparatus={(key) => toggleApparatus(params, setParams, key, available)}
+        onToggleApparatus={(key) => toggleApparatus(params, setParams, key)}
       />
 
       {shown.length === 0 && (
