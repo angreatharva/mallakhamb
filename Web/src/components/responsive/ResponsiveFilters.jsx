@@ -151,7 +151,8 @@ export const ResponsiveFilters = ({
           )}
 
           {filters.length > 0 && (
-            <div style={{ background: elevated, border: `1px solid ${border}`, borderRadius: 'var(--radius-panel)', overflow: 'hidden' }}>
+            // No overflow:hidden here: it clipped the last dropdown's list (Age Group) on phones.
+            <div style={{ background: elevated, border: `1px solid ${border}`, borderRadius: 'var(--radius-panel)' }}>
               <button
                 onClick={() => setIsExpanded(!isExpanded)}
                 style={{
