@@ -15,7 +15,6 @@ echo "MIGRATE_ON_START    = ${MIGRATE_ON_START:-unset}     KEEP_ALIVE = $KEEP_AL
 echo "EMAIL_PROVIDER      = $EMAIL_PROVIDER   refresh token shape ok = $(case "${GMAIL_REFRESH_TOKEN:-}" in 1//*) echo yes;; *) echo NO;; esac)"
 echo "METRICS_TOKEN set   = $([ -n "$METRICS_TOKEN" ] && echo yes || echo NO)"
 echo "OCR_URL             = ${OCR_URL:-unset (walk-in desk: typing only)}   token set = $([ -n "${OCR_TOKEN:-}" ] && echo yes || echo no)"
-echo "Geocoding key set   = $([ -n "${GOOGLE_GEOCODING_API_KEY:-}" ] && echo yes || echo "no (choose a place by hand)")"
 echo "Password Help Desk  = ${PASSWORD_HELPDESK_ENABLED:-unset(=true)}"
 echo "Competition request mails set = $([ -n "${COMPETITION_REQUEST_EMAILS:-}" ] && echo yes || echo NO)"
 echo "Certificates mode   = ${CERTIFICATES_MODE:-unset(=live)}   dry-run to set = $([ -n "${CERTIFICATES_DRYRUN_TO:-}" ] && echo yes || echo no)"

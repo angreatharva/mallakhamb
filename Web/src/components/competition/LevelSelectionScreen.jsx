@@ -30,7 +30,7 @@ const SELECT_COMPETITION_PATH = {
 // ─── Level row ────────────────────────────────────────────────────────────────
 
 /** One level in the running order: its name, its blurb, and how many meets it holds. */
-const LevelRow = ({ level, count, town = '', counting = false, isSelected, onSelect, disabled, index }) => {
+const LevelRow = ({ level, count, where = '', counting = false, isSelected, onSelect, disabled, index }) => {
   const meta = LEVEL_META[level];
   const isEmpty = !counting && count === 0;
 
@@ -55,7 +55,7 @@ const LevelRow = ({ level, count, town = '', counting = false, isSelected, onSel
         </Tag>
       ) : (
         <Tag tone={isEmpty ? 'neutral' : 'accent'}>
-          {count === 1 ? '1 competition' : `${count} competitions`}{town && ` in ${town}`}
+          {count === 1 ? '1 competition' : `${count} competitions`}{where && ` ${where}`}
         </Tag>
       )}
     />
@@ -65,7 +65,7 @@ const LevelRow = ({ level, count, town = '', counting = false, isSelected, onSel
 LevelRow.propTypes = {
   level: PropTypes.oneOf(COMPETITION_LEVELS).isRequired,
   count: PropTypes.number.isRequired,
-  town: PropTypes.string,
+  where: PropTypes.string,
   counting: PropTypes.bool,
   isSelected: PropTypes.bool,
   onSelect: PropTypes.func.isRequired,
@@ -165,7 +165,8 @@ const LevelSelectionScreen = ({ userType }) => {
     () => competitionsIn(sourceCompetitions, nearby.place?.names),
     [sourceCompetitions, nearby.place]
   );
-  const town = nearbyCompetitions.length > 0 ? nearby.place?.town : '';
+  const where = nearbyCompetitions.length > 0 && nearby.place?.town
+    ? `${nearby.place.located ? 'near' : 'in'} ${nearby.place.town}` : '';
   const counts = useMemo(
     () => countByLevel(nearbyCompetitions.length > 0 ? nearbyCompetitions : sourceCompetitions),
     [nearbyCompetitions, sourceCompetitions]
@@ -234,7 +235,7 @@ const LevelSelectionScreen = ({ userType }) => {
                   key={level}
                   level={level}
                   count={counts[level]}
-                  town={town}
+                  where={where}
                   counting={counting}
                   isSelected={pendingLevel === level}
                   onSelect={setPendingLevel}

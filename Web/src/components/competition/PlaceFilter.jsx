@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import { MapPin } from 'lucide-react';
 import { useCompetition } from '@/contexts/CompetitionContext';
 import { competitionsIn, placeKey, placesOf } from '@/utils/competition/nearby';
-import { Button, Select } from '@/components/ui';
+import { Button, Select, TextLink } from '@/components/ui';
 
 const PROBLEMS = {
   denied: 'Location is blocked. Allow it for this site in your browser and device settings, or choose a place.',
@@ -22,6 +22,7 @@ const PROBLEMS = {
 const PlaceFilter = ({ competitions, listed = competitions }) => {
   const { nearby: { place, status, locate, setPlace } } = useCompetition();
   const town = place?.town || '';
+  const within = place?.located ? 'near' : 'in';
 
   // Permission already given on an earlier visit: no tap needed. Browsers
   // without the Permissions API wait for the button.
@@ -41,9 +42,9 @@ const PlaceFilter = ({ competitions, listed = competitions }) => {
 
   const message = PROBLEMS[status]
     || (status === 'locating' && 'Finding your location…')
-    || (noneHere && `No competitions in ${town} here. Showing all places.`)
-    || (town && `Showing competitions in ${town}.`)
-    || 'Share your location to see competitions near you first. Google Maps finds your town; we do not save your position.';
+    || (noneHere && `No competitions ${within} ${town} here. Showing all places.`)
+    || (town && `Showing competitions ${within} ${town}.`)
+    || 'Share your location to see competitions near you first. We do not save your position.';
 
   return (
     <div className="grid gap-2 mb-5 shrink-0 [@media(max-height:500px)]:mb-3">
@@ -67,7 +68,7 @@ const PlaceFilter = ({ competitions, listed = competitions }) => {
       </div>
       <p role="status" className="type-caption text-fg-muted m-0">
         {message}
-        {place?.located && town && <span className="whitespace-nowrap"> Location by Google Maps.</span>}
+        {place?.located && town && <> Town data: <TextLink href="https://www.geonames.org/" target="_blank" rel="noopener">GeoNames</TextLink></>}
       </p>
     </div>
   );

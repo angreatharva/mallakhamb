@@ -1,70 +1,38 @@
 /**
- * Which town is this device in? Google Geocoding, called from the server so
- * the key never reaches a browser.
+ * Which towns is this device near? Answered from a town list in this folder
+ * (GeoNames, CC BY 4.0, built by scripts/buildIndiaTowns.js), so a position
+ * never leaves this server. India only.
  *
- * No GOOGLE_GEOCODING_API_KEY means the lookup is OFF, not broken: the
- * chooser screens then offer "choose a place" by hand.
- *
- * Coordinates are personal data: they are never stored and never logged, and
- * neither is the request URL (it also carries the key).
+ * Coordinates are personal data: they are never stored and never logged.
  *
  * @module services/competition/place-lookup.service
  */
 
-const BaseError = require('../../errors/base.error');
+const TOWNS = require('./india-towns.json');
 
-const GEOCODE_URL = 'https://maps.googleapis.com/maps/api/geocode/json';
-const TIMEOUT_MS = 6000;
+/** Far enough for Virar to see Mumbai's meets, not for Pune to. */
+const NEARBY_KM = 50;
+const KM_PER_DEGREE = 111.2;
 
-class PlaceLookupUnavailableError extends BaseError {
-  constructor(message = 'Location lookup is not available right now.') {
-    super(message, 503, 'PLACE_LOOKUP_UNAVAILABLE');
-  }
-}
+/** Flat-earth distance: exact enough at this range. */
+const kmBetween = (lat1, lon1, lat2, lon2) => KM_PER_DEGREE * Math.hypot(
+  lat2 - lat1,
+  (lon2 - lon1) * Math.cos(((lat1 + lat2) / 2) * (Math.PI / 180))
+);
 
 class PlaceLookupService {
-  /** @param {{config: Object, logger: Object, fetchImpl?: Function}} deps */
-  constructor({ config, logger, fetchImpl = globalThis.fetch }) {
-    this.key = config?.get?.('geocoding')?.apiKey || '';
-    this.logger = logger;
-    this.fetch = fetchImpl;
-  }
-
   /**
    * @param {number} latitude
    * @param {number} longitude
-   * @returns {Promise<{town: string|null, names: string[]}>} `names` is every
-   *   name a meet's Place may match: the town, then its district.
+   * @returns {{town: string|null, names: string[]}} the nearest town, and every
+   *   name a nearby meet's Place may match, nearest first.
    */
-  async lookup(latitude, longitude) {
-    if (!this.key) throw new PlaceLookupUnavailableError();
-
-    const query = new URLSearchParams({
-      latlng: `${latitude},${longitude}`,
-      // In India a city or town is `locality` and a district is level 3.
-      result_type: 'locality|administrative_area_level_3',
-      language: 'en',
-      key: this.key,
-    });
-
-    let body;
-    try {
-      const res = await this.fetch(`${GEOCODE_URL}?${query}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
-      body = await res.json();
-    } catch (error) {
-      this.logger.warn('Place lookup failed', { error: error.name });
-      throw new PlaceLookupUnavailableError();
-    }
-    if (body.status !== 'OK' && body.status !== 'ZERO_RESULTS') {
-      // REQUEST_DENIED, OVER_QUERY_LIMIT…: the owner has to fix the key or quota.
-      this.logger.error('Place lookup refused by Google', { status: body.status });
-      throw new PlaceLookupUnavailableError();
-    }
-
-    const parts = (body.results || []).flatMap((r) => r.address_components || []);
-    const named = (type) => parts.find((p) => p.types?.includes(type))?.long_name;
-    const names = [...new Set([named('locality'), named('administrative_area_level_3')].filter(Boolean))];
-    return { town: names[0] || null, names };
+  lookup(latitude, longitude) {
+    const near = TOWNS
+      .map(([town, lat, lon, names]) => ({ town, names, km: kmBetween(latitude, longitude, lat, lon) }))
+      .filter(({ km }) => km <= NEARBY_KM)
+      .sort((a, b) => a.km - b.km);
+    return { town: near[0]?.town ?? null, names: near.flatMap(({ names }) => names) };
   }
 }
 

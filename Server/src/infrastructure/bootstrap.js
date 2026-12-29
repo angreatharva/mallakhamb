@@ -304,7 +304,7 @@ function bootstrap() {
     config: c.resolve('config'),
     logger: c.resolve('logger'),
   })), 'singleton');
-  container.register('placeLookupService', (c) => new PlaceLookupService({ config: c.resolve('config'), logger: c.resolve('logger') }), 'singleton');
+  container.register('placeLookupService', () => new PlaceLookupService(), 'singleton');
   container.register('ocrClient', (c) => new OcrClient({ config: c.resolve('config'), logger: c.resolve('logger') }), 'singleton');
   // One reopen rule for Fix → Entries and the walk-in desk (docs/walk-in-desk-v2-plan.md).
   container.register('teamReopenService', (c) => {

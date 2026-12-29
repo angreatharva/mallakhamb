@@ -1,9 +1,9 @@
 /**
  * Matching a meet's Place (free text typed by the Super Admin) against the
- * names of the town a device is in. A convenience filter, never a permission.
+ * names of the towns a device is near. A convenience filter, never a permission.
  */
 
-/** Old name → official name. Google answers with the new one. */
+/** Old name → official name, so the picker lists each city once. */
 const RENAMED = {
   aurangabad: 'chhatrapati sambhajinagar',
   osmanabad: 'dharashiv',

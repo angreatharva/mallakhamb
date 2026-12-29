@@ -206,7 +206,15 @@ describe('Nearby first, with one tap to every place', () => {
     near('Mumbai');
     h.judgeList = reply([mumbai, pune]);
     render(<LevelSelectionScreen userType="judge" />);
+    expect(await screen.findByText('1 competition near Mumbai')).toBeInTheDocument();
+  });
+
+  it('a place picked by hand reads "in", and carries no location credit', async () => {
+    h.ctx.nearby.place = { town: 'Mumbai', names: ['Mumbai'] };
+    h.judgeList = reply([mumbai, pune]);
+    render(<LevelSelectionScreen userType="judge" />);
     expect(await screen.findByText('1 competition in Mumbai')).toBeInTheDocument();
+    expect(screen.queryByText('GeoNames')).not.toBeInTheDocument();
   });
 
   it('lists the nearby meet without opening it, and "Show all places" clears the filter', async () => {
@@ -225,7 +233,7 @@ describe('Nearby first, with one tap to every place', () => {
     h.judgeList = reply([mumbai, pune]);
     render(<CompetitionSelectionScreen userType="judge" />);
     expect(await screen.findByText('Pune Open')).toBeInTheDocument();
-    expect(screen.getByText(/No competitions in Satara here/)).toBeInTheDocument();
+    expect(screen.getByText(/No competitions near Satara here/)).toBeInTheDocument();
   });
 
   it('location refused: every meet is still there to choose', async () => {

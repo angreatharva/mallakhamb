@@ -836,12 +836,11 @@ function buildPaths() {
   add('/api/auth/nearby-place', 'post', op({
     tag: 'Auth', operationId: 'nearbyPlace',
     summary: 'The town a device is in',
-    description: 'Used to show nearby competitions first. The position is neither stored nor logged. 503 when no geocoding key is configured or Google does not answer.',
+    description: 'Used to show nearby competitions first. The position is neither stored nor logged. Looked up in a town list on the server; no outside service is called.',
     requestBody: jsonBody(inline({ latitude: { type: 'number' }, longitude: { type: 'number' } }, ['latitude', 'longitude'])),
     responses: {
-      200: ok('Town, and every name a competition place may match', inline({ town: { ...S.str, nullable: true }, names: { type: 'array', items: S.str } })),
+      200: ok('Nearest town (null outside India), and the name of every town within 50 km', inline({ town: { ...S.str, nullable: true }, names: { type: 'array', items: S.str } })),
       ...VALIDATION_ERROR,
-      503: errorResponse('Lookup is off or unavailable'),
     },
   }));
 

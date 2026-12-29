@@ -15,6 +15,9 @@ describe('competitionsIn', () => {
     expect(found(['Pune'], ['Baramati', 'Pune District'])).toEqual(['Pune']);
     expect(found(['Aurangabad'], ['Chhatrapati Sambhajinagar'])).toEqual(['Aurangabad']);
   });
+  it('matches a meet in the big city next door', () => {
+    expect(found(['Mumbai', 'Pune'], ['vasai', 'virar', 'mumbai', 'bombay'])).toEqual(['Mumbai']);
+  });
   it('returns everything without a name, and survives a missing place', () => {
     expect(competitionsIn([{ place: 'Pune' }, {}], undefined)).toHaveLength(2);
     expect(competitionsIn([{}], ['Pune'])).toEqual([]);

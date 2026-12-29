@@ -115,9 +115,6 @@ services:
         sync: false
       - key: OCR_TOKEN
         sync: false
-      # "Competitions near me": Google Geocoding key. Unset = choose a place by hand.
-      - key: GOOGLE_GEOCODING_API_KEY
-        sync: false
       # Password Help Desk (Super Admin + Admin): admins read reset codes when
       # Gmail cannot deliver them. Unset = on. Dashboard-owned so switching it
       # off is an incident action a Blueprint sync cannot undo.
