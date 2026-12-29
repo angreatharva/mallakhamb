@@ -1,6 +1,6 @@
 # Competition requests ("Host a competition")
 
-Status: **PLAN, nothing built** (2026-12-28). Branch: `feature/competition-requests`, cut from master `decb4c0`.
+Status: **BUILT** (2026-12-29), all recommended answers; not deployed. Set `COMPETITION_REQUEST_EMAILS` before release. Branch: `feature/competition-requests`, cut from master `decb4c0`.
 
 ## 1. Goal
 

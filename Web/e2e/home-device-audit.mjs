@@ -193,7 +193,7 @@ function inspect(args) {
 }
 
 function firstScreen() {
-  const req = ['/player/login', '/player/register', '/coach/login', '/coach/register', '/judge/login', '/judge/register', '/admin/login'];
+  const req = ['/player/login', '/player/register', '/coach/login', '/coach/register', '/judge/login', '/judge/register', '/admin/login', '/host-competition'];
   const vh = innerHeight, res = {};
   for (const h of req) {
     const a = document.querySelector(`main a[href="${h}"]`);

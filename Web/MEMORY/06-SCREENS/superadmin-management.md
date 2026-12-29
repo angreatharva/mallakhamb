@@ -29,6 +29,14 @@ live on a different screen. ⚠️ UNVERIFIED exactly where — not
 investigated in this pass; don't assume this file is the one place to
 look for team/judge deletion.
 
+**Since 2026-12-29** there is a fifth section, **Requests**
+(`CompetitionRequests.jsx`, `?section=requests`), and the competition form moved
+out: fields in `components/competition/CompetitionFormFields.jsx`, state, checks
+and payload in `utils/competition/competitionForm.js`. The public
+`/host-competition` page (`pages/public/HostCompetition.jsx`) uses the same two,
+so a new competition field goes there, not here. Line numbers below are older.
+Server side: `Server/MEMORY/modules/competition-requests.md`.
+
 ## Data fetching
 
 Single `fetchData()` (`:432`), re-run on every `activeSection` change

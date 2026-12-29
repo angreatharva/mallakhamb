@@ -130,6 +130,9 @@ function createSuperAdminRoutes(container) {
   router.post('/account-requests/:requestId/approve', accountValidators.decideRequest(), handleValidationErrors, requests.approve);
   router.post('/account-requests/:requestId/reject', accountValidators.decideRequest(), handleValidationErrors, requests.reject);
 
+  // Organisers asking to run their meet here (docs/competition-requests-plan.md).
+  require('./competition-request.routes').mountCompetitionRequestDecisions(router, container);
+
   // The owner's correction tools and History (docs/archive/superadmin-control-plan.md).
   require('./superadmin-corrections.routes')(router, container);
   // Password Help Desk (participation-certificates-plan.md, Part B): every

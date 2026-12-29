@@ -456,7 +456,11 @@ class SuperAdminService {
   async deleteTeam(teamId) { return this.teamRepository.updateById(teamId, { isActive: false }); }
   async deleteJudge(judgeId) { return this.judgeRepository.deleteById(judgeId); }
 
-  async createCompetition(payload, adminId) {
+  /**
+   * Check a new competition's details and derive what is stored from them.
+   * Shared with the public request form, so a request that is accepted can be created.
+   */
+  buildCompetitionBody(payload) {
     const rawFee = payload.playerFee;
     const playerFee = typeof rawFee === 'number' ? rawFee : Number(rawFee);
     if (!Number.isFinite(playerFee) || playerFee < 0) {
@@ -472,6 +476,11 @@ class SuperAdminService {
       throw new ValidationError(TEAM_SIZE_MESSAGE);
     }
     body.maxTeamSize = Number(payload.maxTeamSize);
+    return body;
+  }
+
+  async createCompetition(payload, adminId) {
+    const body = this.buildCompetitionBody(payload);
 
     // Use admins from payload if provided, otherwise default to the creator
     const assignedAdmins = body.admins && body.admins.length > 0 

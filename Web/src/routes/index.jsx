@@ -39,6 +39,7 @@ import {
   ResetPassword,
   PublicScores,
   PublicCertificates,
+  HostCompetition,
   CoachCertificates,
   LookSpecimen,
   UnifiedRegister,
@@ -151,6 +152,7 @@ export default function AppRoutes({ location }) {
         <Route path="/" element={<Home />} />
         <Route path="/scores" element={<PublicScores />} />
         <Route path="/certificates" element={<PublicCertificates />} />
+        <Route path="/host-competition" element={<HostCompetition />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/reset-password/coach" element={<CoachCodeReset />} />

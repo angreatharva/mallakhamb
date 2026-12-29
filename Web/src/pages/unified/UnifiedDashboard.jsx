@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate, useParams, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import { Play } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { adminAPI, superAdminAPI } from '@/services/api';
@@ -28,9 +28,10 @@ const PasswordHelpDesk = lazy(() => import('../shared/PasswordHelpDesk'));
 const CertificatesAdmin = lazy(() => import('@/components/certificates/CertificatesAdmin'));
 import { adminCertificatesAPI, superAdminCertificatesAPI } from '@/services/certificates.api';
 import { useAgeGroupValues, ageGroupLabel } from '../../hooks/useAgeGroups';
+import { useCompetitionRequests } from '@/hooks/useCompetitionRequests';
 import { logger } from '@/infrastructure/logger';
 import ConfirmDialog from '@/components/auth/ConfirmDialog';
-import { Button, DataTable, EmptyState, Heading, Panel, Stat, StatusTag, Tag } from '@/components/ui';
+import { Button, DataTable, EmptyState, Heading, Notice, Panel, Stat, StatusTag, Tag, TextLink } from '@/components/ui';
 import { AppHeader } from '@/components/shell';
 
 // ─── Age group label helper ───────────────────────────────────────────────────
@@ -140,6 +141,7 @@ const UnifiedDashboard = ({ routePrefix: routePrefixProp }) => {
   const api = isSuperAdmin ? superAdminAPI : adminAPI;
 
   const activeTab = tab || (isSuperAdmin ? 'overview' : 'dashboard');
+  const { waiting: waitingRequests } = useCompetitionRequests(isSuperAdmin && activeTab === 'overview');
   
   // State management
   const [stats, setStats] = useState(null);
@@ -540,6 +542,12 @@ const UnifiedDashboard = ({ routePrefix: routePrefixProp }) => {
   // ─── SuperAdmin Overview Tab ──────────────────────────────────────────────
   const renderSuperAdminOverview = () => (
     <div className="space-y-8">
+      {waitingRequests > 0 && (
+        <Notice tone="warning" title="Competition requests">
+          {waitingRequests === 1 ? '1 organiser is' : `${waitingRequests} organisers are`} waiting for a decision.{' '}
+          <TextLink as={Link} to={`${routePrefix}/dashboard/management?section=requests`}>Review</TextLink>
+        </Notice>
+      )}
       {/* System Overview */}
       <div className="grid gap-4">
         <Tag tone="accent" className="justify-self-start whitespace-normal">System Overview — All Competitions</Tag>

@@ -435,6 +435,17 @@ function bootstrap() {
     adminRepository: c.resolve('adminRepository'),
     logger: c.resolve('logger'),
   }), 'singleton');
+  container.register('competitionRequestService', (c) => {
+    const CompetitionRequestService = require('../services/competition/competition-request.service');
+    return new CompetitionRequestService({
+      superAdminService: c.resolve('superAdminService'),
+      authenticationService: c.resolve('authenticationService'),
+      adminRepository: c.resolve('adminRepository'),
+      emailService: c.resolve('emailService'),
+      config: c.resolve('config'),
+      logger: c.resolve('logger'),
+    });
+  }, 'singleton');
   container.register('superAdminService', (c) => withSuperAdminUndo(c, withPlayerTeams(c, new SuperAdminService({
     correctionService: c.resolve('correctionService'),
     authenticationService: c.resolve('authenticationService'),

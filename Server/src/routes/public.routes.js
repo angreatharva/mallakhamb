@@ -176,6 +176,9 @@ function createPublicRoutes(container) {
    */
   router.post('/payments/razorpay/webhook', paymentController.reconcileRazorpayWebhook);
 
+  // An organiser asks to run their meet here (docs/competition-requests-plan.md).
+  require('./competition-request.routes').mountPublicCompetitionRequests(router, container);
+
   return router;
 }
 

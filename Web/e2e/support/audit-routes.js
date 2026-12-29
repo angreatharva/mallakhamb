@@ -205,6 +205,7 @@ export const ROUTES_BY_AREA = {
     routes: [
       { name: 'Home', url: '/' },
       { name: 'Public scores', url: '/scores' },
+      { name: 'Host a competition', url: '/host-competition' },
       { name: 'Forgot password', url: '/forgot-password' },
       { name: 'Reset password', url: '/reset-password' },
       { name: 'Not found', url: '/no-such-page' },

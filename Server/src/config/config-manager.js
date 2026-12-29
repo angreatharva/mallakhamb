@@ -63,6 +63,8 @@ class ConfigManager {
         // it triggered. Refused with any provider that really sends.
         capture: this.getBoolean('EMAIL_CAPTURE', false),
         from: this.getString('EMAIL_USER', ''),
+        // Who hears about a new competition request (/host-competition). Empty = nobody is mailed.
+        competitionRequestEmails: this.getArray('COMPETITION_REQUEST_EMAILS', []),
         nodemailer: {
           host: this.getString('EMAIL_HOST', 'smtp.gmail.com'),
           port: this.getNumber('EMAIL_PORT', 587),

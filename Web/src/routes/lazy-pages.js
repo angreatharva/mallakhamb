@@ -35,6 +35,7 @@ export const ResetPassword = lazy(() => import('@/pages/shared/ResetPassword'));
 export const NotFound = lazy(() => import('@/pages/shared/NotFound'));
 export const PublicScores = lazy(() => import('@/pages/public/PublicScores'));
 export const PublicCertificates = lazy(() => import('@/pages/public/PublicCertificates'));
+export const HostCompetition = lazy(() => import('@/pages/public/HostCompetition'));
 export const CoachCertificates = lazy(() => import('@/pages/coach/CoachCertificates'));
 /*
  * The look specimen (design-language PLAN Phase 3.3): dev and VITE_LOOK_OVERRIDE

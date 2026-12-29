@@ -32,6 +32,7 @@ The Super Admin is **the owner of the platform**. There is **exactly one** Super
 | Right | Where |
 | --- | --- |
 | Create, edit, delete and restore competitions | Management → Competitions, Fix → Restore |
+| Approve or reject organisers' **competition requests** | Management → Requests |
 | Set fees, the fee window, team size, competition types, apparatus per gender and age groups | Competition form |
 | Change the competition level (District, Zonal, State, National, International, University, DSO, Schools) | Competition form |
 | Add a meet's own **custom age groups** | Competition form |
@@ -55,7 +56,7 @@ The Super Admin is **the owner of the platform**. There is **exactly one** Super
 | Tab | Purpose |
 | --- | --- |
 | **Overview** | Totals: admins, coaches, teams, competitions. **Competition stats** gives a participation breakdown for all competitions or for one (teams, participants, boys and girls teams, totals, active competitions); with one competition chosen, a table of **players per age group and gender** with Paid / Not paid. |
-| **Management** | Competitions · Admins · Coaches · Add Player (section 5). |
+| **Management** | Competitions · Requests · Admins · Coaches · Add Player (section 5). |
 | **Teams** | Pick competition → gender → age group. Shows every entered team and its athletes; **View Details** gives the coach, contact details and each athlete's age group, date of birth and apparatus. **Download entries (Excel)**: one row per paid team with coach, phone, paid players per Boys/Girls age group, totals, amount and date paid. State, National and International meets also show **Invited coaches** (see the [Admin guide](../admin/README.md#teams)). |
 | **Lots** | Draw lots, set the running order, **Download all lots (ZIP)** (same as Admin, see the [Admin guide](../admin/README.md#lots)). |
 | **Scores** | Score sheets, Individual and Team Rankings, lucky-draw recording, unlock for judges, restore edits (see the [Admin guide](../admin/README.md#scores); [demo GIF](../media/superadmin-unlock-and-restore-edits.gif)). |
@@ -122,6 +123,15 @@ The list shows every coach with name, email, phone and status. **Coaches can't b
 3. On success, the player is created, added to the team and entered in the squad.
 
 Rules: the fee window **never blocks** this path, but the late fee still applies after the deadline. The team-size limit and the COP age rule still apply. The coaches' discount code **doesn't** apply here.
+
+### 5.5 Requests ("Host a competition")
+
+Anyone can press **Host a competition** on the home page and send a request with the same details as the Create Competition form. The owner addresses get an email, and **Overview** shows how many requests are waiting.
+
+- **All details** shows everything the organiser entered. Their email address isn't verified, so **call them before you approve**.
+- **Approve and create** creates the competition at once, with the details as sent. Edit it afterwards if something needs changing. By default the organiser gets an Admin account for that competition only; untick it, or use **Add other admins**, to choose differently. They are emailed how to set their password.
+- **Reject** needs a reason, which is emailed to the organiser.
+- Entry fees are paid to the platform's Razorpay account, not to the organiser. The form tells them so.
 
 ## 6. Players — a player's team at each level
 

@@ -200,6 +200,12 @@ function createApp(container) {
     });
   }
 
+  if (!appConfig.get('email.competitionRequestEmails')?.length) {
+    logger.warn('Nobody is emailed about new competition requests', {
+      hint: 'Set COMPETITION_REQUEST_EMAILS=first@example.com,second@example.com',
+    });
+  }
+
   loadRoutes(app, container, { authLimiter, userLimiter, judgeLoginLimiter, accountLimiters });
 
   /**

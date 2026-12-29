@@ -29,6 +29,13 @@ export const superAdminAPI = {
     approve: (id) => api.post(`/superadmin/account-requests/${id}/approve`),
     reject: (id) => api.post(`/superadmin/account-requests/${id}/reject`),
   },
+  // Organisers asking to run their meet here (docs/competition-requests-plan.md).
+  competitionRequests: {
+    list: () => api.get('/superadmin/competition-requests'),
+    /** @param {{ giveRequesterAccess: boolean, adminIds: string[] }} data */
+    approve: (id, data) => api.post(`/superadmin/competition-requests/${id}/approve`, data),
+    reject: (id, reason) => api.post(`/superadmin/competition-requests/${id}/reject`, { reason }),
+  },
   // Activate only: coaches cannot be deactivated (see SuperAdminManagement).
   activateCoach: (coachId) => api.put(`/superadmin/coaches/${coachId}/status`, { isActive: true }),
   deleteTeam: (teamId) => api.delete(`/superadmin/teams/${teamId}`),

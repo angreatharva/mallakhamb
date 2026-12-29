@@ -138,6 +138,7 @@ const Home = () => {
               <div className="hero__aside">
                 <p className="hero__deva" lang="mr">मल्लखांब</p>
                 <p className="hero__tag">Registration, judging and live results for pole, hanging pole and rope Mallakhamb.</p>
+                <Link className="ui-btn ui-btn--line ui-btn--lg hero__host" to="/host-competition">Host a competition</Link>
               </div>
             </div>
           </div>

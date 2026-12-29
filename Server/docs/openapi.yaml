@@ -11065,6 +11065,288 @@ paths:
       security:
         - bearerAuth: []
         - cookieAuth: []
+  /api/public/competition-requests:
+    post:
+      tags:
+        - Public
+      summary: Ask to run a competition here
+      operationId: publicCompetitionRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                requester:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+                    organisation:
+                      type: string
+                    email:
+                      type: string
+                    phone:
+                      type: string
+                    message:
+                      type: string
+                  required:
+                    - name
+                    - organisation
+                    - email
+                    - phone
+                competition:
+                  type: object
+              required:
+                - requester
+                - competition
+      responses:
+        "201":
+          description: Request sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data: {}
+                  message:
+                    type: string
+        "400":
+          description: Something in the form is wrong
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      description: |-
+        Mails the addresses in `COMPETITION_REQUEST_EMAILS`. Five an hour per address, three waiting per email.
+        
+        **Public** — no authentication required.
+      security: []
+  /api/superadmin/competition-requests:
+    get:
+      tags:
+        - Super admin
+      summary: "Competition requests: waiting first (oldest on top), then the latest decided"
+      operationId: superAdminCompetitionRequests
+      responses:
+        "200":
+          description: Requests
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        _id:
+                          type: string
+                          format: objectid
+                        requester:
+                          type: object
+                          properties:
+                            name:
+                              type: string
+                            organisation:
+                              type: string
+                            email:
+                              type: string
+                            phone:
+                              type: string
+                            message:
+                              type: string
+                        competition:
+                          type: object
+                          description: The same details creating a competition takes, less `admins`; the year comes from the start date.
+                        status:
+                          type: string
+                          enum:
+                            - pending
+                            - approved
+                            - rejected
+                        rejectReason:
+                          type: string
+                  message:
+                    type: string
+        "401":
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Authenticated, but the principal lacks the required role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      description: "**Roles:** superadmin"
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+  /api/superadmin/competition-requests/{requestId}/approve:
+    post:
+      tags:
+        - Super admin
+      summary: "Approve: create the competition and tell the organiser"
+      operationId: superAdminApproveCompetitionRequest
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Competition request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                giveRequesterAccess:
+                  type: boolean
+                  default: true
+                adminIds:
+                  type: array
+                  items:
+                    type: string
+                    format: objectid
+      responses:
+        "200":
+          description: Approved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data: {}
+                  message:
+                    type: string
+        "401":
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Authenticated, but the principal lacks the required role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      description: "**Roles:** superadmin"
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+  /api/superadmin/competition-requests/{requestId}/reject:
+    post:
+      tags:
+        - Super admin
+      summary: Reject, with a reason that is emailed to the organiser
+      operationId: superAdminRejectCompetitionRequest
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Competition request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+              required:
+                - reason
+      responses:
+        "200":
+          description: Rejected
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data: {}
+                  message:
+                    type: string
+        "401":
+          description: Missing, invalid, expired or logged-out token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Authenticated, but the principal lacks the required role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Unhandled server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      description: "**Roles:** superadmin"
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
   /api/public/competitions:
     get:
       tags:

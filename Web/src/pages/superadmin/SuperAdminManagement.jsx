@@ -1,228 +1,32 @@
 import CompetitionCertificateSection from '@/components/certificates/CompetitionCertificateSection';
 import {
-  useState, useEffect, useCallback, useId,
+  useState, useEffect, useCallback,
   createContext, useContext, Children, isValidElement, cloneElement,
 } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import {
-  Shield, UserPlus, Edit, Trash2, UserCheck, UserX, Trophy, Plus, X, Search, Save
+  Shield, UserPlus, Edit, Inbox, Trash2, UserCheck, UserX, Trophy, Plus, X, Search, Save
 } from 'lucide-react';
+import CompetitionFormFields from '@/components/competition/CompetitionFormFields';
+import { DarkInput } from '@/components/admin/DarkFields';
+import { blankCompetitionForm, competitionToForm, competitionFormError, competitionPayload } from '@/utils/competition/competitionForm';
 import { AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
+import CompetitionRequests from './CompetitionRequests';
+import { useCompetitionRequests } from '@/hooks/useCompetitionRequests';
 import { superAdminAPI } from '@/services/api';
 import { DATA_COLORS, FG, alpha } from '../../styles/tokens';
 import { useResponsive } from '../../hooks/useResponsive';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
-import Dropdown from '@/components/auth/Dropdown';
 import AddPlayerForm from '../../components/superadmin/AddPlayerForm';
 import {
   getCompetitionPlayerFeeRupees, resolveFeeWindow, formatFeeWindowDate, FEE_PHASE,
 } from '@/utils/scoring/competitionFee';
-import { ALL_AGE_GROUPS, isAgeGroupValidForGender } from '../../hooks/useAgeGroups';
-import { CUSTOM_AGE_GROUP_LABEL_MAX, MAX_CUSTOM_AGE_GROUPS } from '@/utils/competition/ageEligibility';
-import {
-  blankCustomRow, splitAgeGroups, customAgeGroupsError, selectedPairCount, buildAgeGroupPayload, rangeText,
-} from './customAgeGroupsForm';
-import { APPARATUS, offeredApparatus } from '@/utils/scoring/apparatus';
-import { isApparatusAllowedForGender } from '@/utils/scoring/copRules';
-import { TEAM_SIZE_OPTIONS } from '@/utils/scoring/teamSize';
-import { COMPETITION_LEVELS, levelLabel } from '@/utils/competition/levels';
+
+import { levelLabel } from '@/utils/competition/levels';
 import { DarkCard, FadeIn, EmptyState, LoadingState, DarkBtn, DarkSearch } from '@/components/admin/AdminKit';
 import { placesOf } from '@/utils/competition/nearby';
 import { matchesSearch } from '@/utils/ui/search';
-
-/*
- * The three field wrappers below each drew a visible <label> that was never
- * tied to its control, so a screen reader announced every field on this screen
- * as an unnamed "edit text" / "combo box". One generated id links each pair;
- * an explicit `id` from the caller still wins.
- */
-const useFieldId = (id) => {
-  const autoId = useId();
-  return id ?? autoId;
-};
-
-const DarkInput = ({ label, required, error, hint, id, ...props }) => {
-  const inputId = useFieldId(id);
-  return (
-  <div>
-    {label && (
-      <label htmlFor={inputId} className="block type-tag mb-1.5 text-accent-fg">
-        {label}{required && <span className="text-danger-fg"> *</span>}
-      </label>
-    )}
-    <input
-      id={inputId}
-      className="w-full rounded-xl text-base mouse:text-sm text-ink placeholder-ink/30 min-h-[44px] transition-all duration-200"
-      style={{ background: 'rgb(var(--ink) / 0.04)', border: `1px solid ${error ? alpha('rgb(var(--danger-fg))', 0x60) : 'var(--line-strong)'}`, padding: '0.625rem 0.875rem' }}
-      onFocus={(e) => { e.target.style.borderColor = `${alpha('rgb(var(--accent))', 0x50)}`; e.target.style.boxShadow = `0 0 0 3px ${alpha('rgb(var(--accent))', 0x12)}`; }}
-      onBlur={(e) => { e.target.style.borderColor = error ? alpha('rgb(var(--danger-fg))', 0x60) : 'var(--line-strong)'; e.target.style.boxShadow = 'none'; }}
-      {...props}
-    />
-    {hint && <p className="text-xs mt-1 text-fg-muted">{hint}</p>}
-    {error && <p className="text-xs mt-1 text-danger-fg">{error}</p>}
-  </div>
-  );
-};
-
-const DarkSelect = ({ label, required, children, id, ...props }) => {
-  const selectId = useFieldId(id);
-  return (
-  <div>
-    {label && (
-      <label htmlFor={selectId} className="block type-tag mb-1.5 text-accent-fg">
-        {label}{required && <span className="text-danger-fg"> *</span>}
-      </label>
-    )}
-    <select
-      id={selectId}
-      className="w-full rounded-xl text-sm text-ink min-h-[44px] px-3 transition-all duration-200 bg-surface-sunken border border-line"
-      {...props}>
-      {children}
-    </select>
-  </div>
-  );
-};
-
-const DarkTextarea = ({ label, required, id, ...props }) => {
-  const textareaId = useFieldId(id);
-  return (
-  <div>
-    {label && (
-      <label htmlFor={textareaId} className="block type-tag mb-1.5 text-accent-fg">
-        {label}{required && <span className="text-danger-fg"> *</span>}
-      </label>
-    )}
-    <textarea
-      id={textareaId}
-      className="w-full rounded-xl text-base mouse:text-sm text-ink placeholder-ink/30 transition-all duration-200 resize-none"
-      style={{ background: 'rgb(var(--ink) / 0.04)', border: `1px solid var(--line-strong)`, padding: '0.625rem 0.875rem' }}
-      onFocus={(e) => { e.target.style.borderColor = `${alpha('rgb(var(--accent))', 0x50)}`; e.target.style.boxShadow = `0 0 0 3px ${alpha('rgb(var(--accent))', 0x12)}`; }}
-      onBlur={(e) => { e.target.style.borderColor = 'var(--line-strong)'; e.target.style.boxShadow = 'none'; }}
-      {...props}
-    />
-  </div>
-  );
-};
-
-// ─── Competition fee window ───────────────────────────────────────────────────
-/**
- * A stored date as the `YYYY-MM-DD` an `<input type="date">` wants.
- *
- * Sliced off the ISO string rather than read through the local-time getters:
- * these dates are stored as UTC midnight, and `getDate()` rolls the day
- * backwards for anyone west of Greenwich.
- *
- * @param {unknown} value
- * @returns {string}
- */
-const toDateInputValue = (value) => {
-  if (!value) return '';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
-};
-
-/**
- * The `YYYY-MM-DD` one day earlier, for a date input's `max`.
- *
- * Both fee dates must land strictly BEFORE the start date, so capping the
- * picker at the start date itself would still offer one invalid day.
- *
- * @param {string} value - `YYYY-MM-DD`, or empty
- * @returns {string | undefined} undefined when there is nothing to cap against
- */
-const previousDay = (value) => {
-  if (!value) return undefined;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  if (Number.isNaN(date.getTime())) return undefined;
-  date.setUTCDate(date.getUTCDate() - 1);
-  return date.toISOString().slice(0, 10);
-};
-
-/**
- * Check the opening date, fee deadline and late fee against each other.
- *
- * Mirrors `normalizeFeeWindow` in
- * `Server/src/services/user/super-admin.service.js` so the super admin is told
- * what is wrong here rather than by a 400 from the API. The server still has
- * the last word — this is a courtesy, not the guard.
- *
- * Plain string comparison is correct for `YYYY-MM-DD`.
- *
- * @param {Object} form
- * @returns {string | null} the first problem found, or null
- */
-/** The two columns of the Competition Types & Apparatus picker. */
-const GENDER_COLUMNS = [
-  { gender: 'Male', label: 'Male', accent: DATA_COLORS.blue },
-  { gender: 'Female', label: 'Female', accent: DATA_COLORS.pink },
-];
-
-const TYPE_LABELS = { competition_1: 'Competition I', competition_2: 'Competition II', competition_3: 'Competition III' };
-
-/**
- * A stored meet's apparatus, per type and gender, for the edit form. A meet
- * saved before the gender split has only `apparatusConfig`, which applied to
- * both genders — so that is what the form starts from (less Hanging for women).
- */
-const apparatusByGenderOf = (comp) => Object.fromEntries(
-  (comp?.competitionTypes || []).map((type) => [type, {
-    Male: offeredApparatus(comp, type, 'Male'),
-    Female: offeredApparatus(comp, type, 'Female'),
-  }])
-);
-
-/**
- * The per-gender apparatus for the types actually selected, the per-type union
- * the older readers use, and the first selected type that runs nothing at all.
- * The server derives the union itself; it is sent for older servers.
- */
-const activeApparatus = ({ competitionTypes, apparatusByGender }) => {
-  const byGender = {};
-  const config = {};
-  let missing = null;
-  for (const type of competitionTypes) {
-    const entry = apparatusByGender?.[type] || {};
-    const male = APPARATUS.filter((a) => (entry.Male || []).includes(a));
-    const female = APPARATUS.filter((a) => (entry.Female || []).includes(a) && isApparatusAllowedForGender(a, 'Female'));
-    const union = APPARATUS.filter((a) => male.includes(a) || female.includes(a));
-    if (union.length === 0 && !missing) missing = TYPE_LABELS[type] || type;
-    byGender[type] = { Male: male, Female: female };
-    config[type] = union;
-  }
-  return { apparatusByGender: byGender, apparatusConfig: config, missing };
-};
-
-const validateFeeWindow = ({ registrationOpenDate, feeDueDate, startDate, endDate, lateFee }) => {
-  const amount = lateFee === '' || lateFee === undefined || lateFee === null ? 0 : Number(lateFee);
-  if (!Number.isFinite(amount) || amount < 0) {
-    return 'Enter a valid late fee (₹) — zero or more';
-  }
-  if (registrationOpenDate && feeDueDate && registrationOpenDate > feeDueDate) {
-    return 'The last date to pay fees cannot be before the competition opening date';
-  }
-  /*
-   * Both fee dates close BEFORE the meet opens.
-   *
-   * Money is settled in advance — a deadline that fell on or inside the
-   * competition would leave a coach able to pay the base fee while their
-   * athletes are already competing. `<` not `<=`: the day the meet starts is
-   * itself too late.
-   */
-  if (registrationOpenDate && startDate && registrationOpenDate >= startDate) {
-    return 'The competition opening date must be before the start date';
-  }
-  if (feeDueDate && startDate && feeDueDate >= startDate) {
-    return 'The last date to pay fees must be before the start date';
-  }
-  if (feeDueDate && endDate && feeDueDate >= endDate) {
-    return 'The last date to pay fees must be before the end date';
-  }
-  if (amount > 0 && !feeDueDate) {
-    return 'Set a last date to pay fees before setting a late fee amount';
-  }
-  return null;
-};
 
 const StatusBadge = ({ active }) => (
   <span className="px-2.5 py-1 rounded-full text-xs font-bold"
@@ -359,6 +163,7 @@ const Td = ({ children, className = '', ...props }) => (
 // ─── Section Tab Bar ──────────────────────────────────────────────────────────
 const SECTIONS = [
   { id: 'competitions', label: 'Competitions', icon: Trophy },
+  { id: 'requests', label: 'Requests', icon: Inbox },
   { id: 'admins', label: 'Admins', icon: Shield },
   { id: 'coaches', label: 'Coaches', icon: UserCheck },
   { id: 'addPlayer', label: 'Add Player', icon: UserPlus },
@@ -366,7 +171,10 @@ const SECTIONS = [
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 const SuperAdminManagement = () => {
-  const [activeSection, setActiveSection] = useState('competitions');
+  // The new-request email links straight to ?section=requests.
+  const [searchParams] = useSearchParams();
+  const [activeSection, setActiveSection] = useState(() => (searchParams.get('section') === 'requests' ? 'requests' : 'competitions'));
+  const { requests, reload: reloadRequests, waiting } = useCompetitionRequests();
   const [admins, setAdmins] = useState([]);
   const [coaches, setCoaches] = useState([]);
   const [competitions, setCompetitions] = useState([]);
@@ -384,12 +192,7 @@ const SuperAdminManagement = () => {
   const [editingCompetition, setEditingCompetition] = useState(null);
   const [adminSearchQuery, setAdminSearchQuery] = useState('');
   const [competitionSearchQuery, setCompetitionSearchQuery] = useState('');
-  const [competitionFormData, setCompetitionFormData] = useState({
-    name: '', level: { value: 'district', label: 'District' }, competitionTypes: ['competition_1'], apparatusByGender: {},
-    place: '', year: { value: new Date().getFullYear(), label: new Date().getFullYear().toString() }, startDate: '', endDate: '',
-    description: '', admins: [], ageGroups: [], customAgeGroups: [], playerFee: '', apparatusFees: {}, maxTeamSize: null,
-    registrationOpenDate: '', feeDueDate: '', lateFee: ''
-  });
+  const [competitionFormData, setCompetitionFormData] = useState(blankCompetitionForm);
 
   // Admin management modal
   const [showAdminManagementModal, setShowAdminManagementModal] = useState(false);
@@ -412,15 +215,6 @@ const SuperAdminManagement = () => {
     name: '', email: '', password: '', phone: '', dateOfBirth: '',
     gender: { value: 'Male', label: 'Male' }, teamId: null, competitionId: null, paymentStatus: { value: 'pending', label: 'Pending' }
   });
-
-  // This grid offers every bracket and disables the pairings that do not
-  // exist, so it needs both genders' brackets rather than one gender's list.
-  const defaultAgeGroups = ALL_AGE_GROUPS;
-  const ageGroupLabels = {
-    Under10:'Under 10', Under12:'Under 12', Under14:'Under 14',
-    Under16:'Under 16 (Girls)', Under18:'Under 18 (Boys)',
-    Above16:'Above 16 (Girls)', Above18:'Above 18 (Boys)'
-  };
 
   // The three confirmations below are written inline rather than through
   // `DarkModal`, so they do not inherit its lock and have to ask for one.
@@ -555,32 +349,12 @@ const SuperAdminManagement = () => {
   };
 
   // ─── Competition CRUD ──────────────────────────────────────────────────────
-  const resetCompetitionForm = () => setCompetitionFormData({
-    name: '', level: { value: 'district', label: 'District' }, competitionTypes: ['competition_1'], apparatusByGender: {},
-    place: '', year: { value: new Date().getFullYear(), label: new Date().getFullYear().toString() }, startDate: '', endDate: '',
-    description: '', admins: [], ageGroups: [], customAgeGroups: [], playerFee: '', apparatusFees: {}, maxTeamSize: null,
-    registrationOpenDate: '', feeDueDate: '', lateFee: ''
-  });
+  const resetCompetitionForm = () => setCompetitionFormData(blankCompetitionForm());
 
   const openCompetitionModal = (comp = null) => {
     if (comp) {
       setEditingCompetition(comp);
-      const levelOption = { value: comp.level, label: levelLabel(comp.level) };
-      const yearOption = { 
-        value: comp.year || new Date().getFullYear(), 
-        label: (comp.year || new Date().getFullYear()).toString() 
-      };
-      setCompetitionFormData({
-        name: comp.name, level: levelOption, competitionTypes: comp.competitionTypes || [], apparatusByGender: apparatusByGenderOf(comp),
-        place: comp.place, year: yearOption,
-        startDate: comp.startDate.split('T')[0], endDate: comp.endDate.split('T')[0],
-        description: comp.description || '', admins: comp.admins.map(a => a._id),
-        ...splitAgeGroups(comp), playerFee: Number.isFinite(Number(comp.playerFee)) ? Number(comp.playerFee) : '', apparatusFees: comp.apparatusFees || {},
-        maxTeamSize: comp.maxTeamSize ?? null,
-        registrationOpenDate: toDateInputValue(comp.registrationOpenDate),
-        feeDueDate: toDateInputValue(comp.feeDueDate),
-        lateFee: Number.isFinite(Number(comp.lateFee)) && Number(comp.lateFee) > 0 ? Number(comp.lateFee) : ''
-      });
+      setCompetitionFormData(competitionToForm(comp));
     } else { setEditingCompetition(null); resetCompetitionForm(); }
     setAdminSearchQuery('');
     setShowCompetitionModal(true);
@@ -589,45 +363,13 @@ const SuperAdminManagement = () => {
   const handleCreateCompetition = async (e) => {
     e.preventDefault();
     if (!competitionFormData.admins.length) { toast.error('Assign at least one admin'); return; }
-    if (!selectedPairCount(competitionFormData)) { toast.error('Select at least one age group'); return; }
-    const customError = customAgeGroupsError(competitionFormData.customAgeGroups);
-    if (customError) { toast.error(customError); return; }
-    if (!competitionFormData.competitionTypes.length) { toast.error('Select at least one competition type'); return; }
-    const { apparatusByGender: activeApparatusByGender, apparatusConfig: activeApparatusConfig, missing } =
-      activeApparatus(competitionFormData);
-    if (missing) {
-      toast.error(`Select at least one apparatus for ${missing}`);
-      return;
-    }
-    if (!competitionFormData.maxTeamSize) {
-      toast.error('Select the max team size per age group (4 or 6 players)');
-      return;
-    }
-    if (competitionFormData.playerFee === '' || competitionFormData.playerFee === undefined) {
-      toast.error('Enter a per-player fee (INR) for this competition');
-      return;
-    }
-    const playerFee = Number(competitionFormData.playerFee);
-    if (!Number.isFinite(playerFee) || playerFee < 0) {
-      toast.error('Enter a valid per-player fee (INR) for this competition');
-      return;
-    }
-    const feeWindowError = validateFeeWindow(competitionFormData);
-    if (feeWindowError) { toast.error(feeWindowError); return; }
+    const problem = competitionFormError(competitionFormData);
+    if (problem) { toast.error(problem); return; }
     try {
       await superAdminAPI.createCompetition({
-        ...competitionFormData,
-        ...buildAgeGroupPayload(competitionFormData),
-        apparatusConfig: activeApparatusConfig,
-        apparatusByGender: activeApparatusByGender,
-        level: competitionFormData.level.value,
+        ...competitionPayload(competitionFormData),
         year: competitionFormData.year.value,
-        playerFee,
-        maxTeamSize: competitionFormData.maxTeamSize,
-        apparatusFees: competitionFormData.apparatusFees,
-        registrationOpenDate: competitionFormData.registrationOpenDate || null,
-        feeDueDate: competitionFormData.feeDueDate || null,
-        lateFee: competitionFormData.lateFee === '' ? 0 : Number(competitionFormData.lateFee),
+        admins: competitionFormData.admins,
       });
       toast.success('Competition created');
       setShowCompetitionModal(false); resetCompetitionForm(); fetchData();
@@ -636,47 +378,10 @@ const SuperAdminManagement = () => {
 
   const handleUpdateCompetition = async (e) => {
     e.preventDefault();
-    if (!selectedPairCount(competitionFormData)) { toast.error('Select at least one age group'); return; }
-    const customError = customAgeGroupsError(competitionFormData.customAgeGroups);
-    if (customError) { toast.error(customError); return; }
-    if (!competitionFormData.competitionTypes.length) { toast.error('Select at least one competition type'); return; }
-    const { apparatusByGender: activeApparatusByGender, apparatusConfig: activeApparatusConfig, missing } =
-      activeApparatus(competitionFormData);
-    if (missing) {
-      toast.error(`Select at least one apparatus for ${missing}`);
-      return;
-    }
-    if (!competitionFormData.maxTeamSize) {
-      toast.error('Select the max team size per age group (4 or 6 players)');
-      return;
-    }
-    if (competitionFormData.playerFee === '' || competitionFormData.playerFee === undefined) {
-      toast.error('Enter a per-player fee (INR) for this competition');
-      return;
-    }
-    const playerFee = Number(competitionFormData.playerFee);
-    if (!Number.isFinite(playerFee) || playerFee < 0) {
-      toast.error('Enter a valid per-player fee (INR) for this competition');
-      return;
-    }
-    const feeWindowError = validateFeeWindow(competitionFormData);
-    if (feeWindowError) { toast.error(feeWindowError); return; }
+    const problem = competitionFormError(competitionFormData);
+    if (problem) { toast.error(problem); return; }
     try {
-      await superAdminAPI.updateCompetition(editingCompetition._id, {
-        name: competitionFormData.name, level: competitionFormData.level.value,
-        competitionTypes: competitionFormData.competitionTypes, apparatusConfig: activeApparatusConfig,
-        apparatusByGender: activeApparatusByGender, place: competitionFormData.place,
-        startDate: competitionFormData.startDate, endDate: competitionFormData.endDate,
-        description: competitionFormData.description, ...buildAgeGroupPayload(competitionFormData),
-        playerFee,
-        maxTeamSize: competitionFormData.maxTeamSize,
-        apparatusFees: competitionFormData.apparatusFees,
-        // `null` rather than omitted: an emptied date must CLEAR the stored one,
-        // and a key that is absent from the body is left alone by the service.
-        registrationOpenDate: competitionFormData.registrationOpenDate || null,
-        feeDueDate: competitionFormData.feeDueDate || null,
-        lateFee: competitionFormData.lateFee === '' ? 0 : Number(competitionFormData.lateFee),
-      });
+      await superAdminAPI.updateCompetition(editingCompetition._id, competitionPayload(competitionFormData));
       toast.success('Competition updated');
       setShowCompetitionModal(false); setEditingCompetition(null); resetCompetitionForm(); fetchData();
     } catch (err) { toast.error(err.response?.data?.message || 'Failed to update competition'); }
@@ -699,75 +404,6 @@ const SuperAdminManagement = () => {
     setCompetitionToDelete(comp);
     setShowDeleteConfirmation(true);
   };
-
-  const toggleCompetitionType = (type) => setCompetitionFormData(prev => ({
-    ...prev, competitionTypes: prev.competitionTypes.includes(type)
-      ? prev.competitionTypes.filter(t => t !== type)
-      : [...prev.competitionTypes, type]
-  }));
-
-  const toggleGenderApparatus = (type, gender, app) => setCompetitionFormData(prev => {
-    const forType = prev.apparatusByGender[type] || { Male: [], Female: [] };
-    const current = forType[gender] || [];
-    const next = current.includes(app) ? current.filter(a => a !== app) : [...current, app];
-    return {
-      ...prev,
-      apparatusByGender: { ...prev.apparatusByGender, [type]: { ...forType, [gender]: next } },
-    };
-  });
-
-  const toggleAgeGroup = (ag, gender) => setCompetitionFormData(prev => {
-    const groups = [...prev.ageGroups];
-    const idx = groups.findIndex(g => g.ageGroup === ag && g.gender === gender);
-    if (idx >= 0) groups.splice(idx, 1); else groups.push({ ageGroup: ag, gender });
-    return { ...prev, ageGroups: groups };
-  });
-
-  /**
-   * The late-fee field is only meaningful once there is a deadline to be late
-   * for, so the hint says which of the two states it is in rather than letting
-   * a super admin type an amount that can never be charged.
-   */
-  const lateFeeHint = competitionFormData.feeDueDate
-    ? `Added per athlete on top of the base fee for any payment made after ${competitionFormData.feeDueDate}`
-      + `, up to 23:59 on the end date. Leave blank or 0 for no penalty.`
-    : 'Set a "Last Date to Pay Fees" above first — with no deadline there is nothing to be late for.';
-
-  const addCustomAgeGroup = () => {
-    const row = blankCustomRow(); // outside the updater: StrictMode runs updaters twice
-    setCompetitionFormData(prev => ({ ...prev, customAgeGroups: [...prev.customAgeGroups, row] }));
-  };
-  const updateCustomAgeGroup = (index, change) => setCompetitionFormData(prev => ({
-    ...prev, customAgeGroups: prev.customAgeGroups.map((row, i) => (i === index ? { ...row, ...change } : row)),
-  }));
-  const removeCustomAgeGroup = (index) => setCompetitionFormData(prev => ({
-    ...prev, customAgeGroups: prev.customAgeGroups.filter((_, i) => i !== index),
-  }));
-
-  const isAgeGroupSelected = (ag, gender) => competitionFormData.ageGroups.some(g => g.ageGroup === ag && g.gender === gender);
-
-  /**
-   * Every gender/age-group pair that actually exists.
-   *
-   * The grid offers all fourteen cells and disables the ones a gender does not
-   * compete in — Under 16 is a girls' bracket, Under 18 a boys' one. "Select
-   * all" has to mean all the REAL pairs, not all the cells, or it would post
-   * categories no athlete can be entered for and the server would reject them.
-   */
-  const allValidAgeGroupPairs = defaultAgeGroups.flatMap(ageGroup =>
-    ['Male', 'Female']
-      .filter(gender => isAgeGroupValidForGender(ageGroup, gender))
-      .map(gender => ({ ageGroup, gender }))
-  );
-
-  const allAgeGroupsSelected =
-    competitionFormData.ageGroups.length >= allValidAgeGroupPairs.length
-    && allValidAgeGroupPairs.every(({ ageGroup, gender }) => isAgeGroupSelected(ageGroup, gender));
-
-  const toggleAllAgeGroups = () => setCompetitionFormData(prev => ({
-    ...prev,
-    ageGroups: allAgeGroupsSelected ? [] : allValidAgeGroupPairs.map(pair => ({ ...pair })),
-  }));
 
   const toggleAdminSelection = (id) => setCompetitionFormData(prev => ({
     ...prev, admins: prev.admins.includes(id) ? prev.admins.filter(a => a !== id) : [...prev.admins, id]
@@ -857,13 +493,15 @@ const SuperAdminManagement = () => {
                     border: `1px solid ${isActive ? alpha('rgb(var(--accent))', 0x30) : 'transparent'}`,
                   }}>
                   <Icon className="w-4 h-4" aria-hidden="true" />
-                  {s.label}
+                  {s.id === 'requests' && waiting > 0 ? `${s.label} (${waiting})` : s.label}
                 </button>
               );
             })}
           </div>
         </DarkCard>
       </FadeIn>
+
+      {activeSection === 'requests' && <CompetitionRequests requests={requests} reload={reloadRequests} />}
 
       {/* ─── Competitions ──────────────────────────────────────────────── */}
       {activeSection === 'competitions' && (
@@ -1140,335 +778,7 @@ const SuperAdminManagement = () => {
             <Save className="w-4 h-4" /> {editingCompetition ? 'Update' : 'Create'}
           </DarkBtn>
         </>}>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <DarkInput label="Competition Name" required placeholder="Name" value={competitionFormData.name}
-            onChange={(e) => setCompetitionFormData({ ...competitionFormData, name: e.target.value })} />
-          <Dropdown 
-            label="Level" 
-            // From the shared level list, so a level added there (DSO,
-            // University) can be given to a meet without touching this form.
-            options={COMPETITION_LEVELS.map((value) => ({ value, label: levelLabel(value) }))}
-            value={competitionFormData.level}
-            onChange={(option) => setCompetitionFormData({ ...competitionFormData, level: option })}
-            placeholder="Select level"
-          />
-          <DarkInput label="Place" required placeholder="City, e.g. Mumbai" value={competitionFormData.place}
-            list="competition-places" hint="People near this city see the competition first. Add a venue before the city: Dadar, Mumbai."
-            onChange={(e) => setCompetitionFormData({ ...competitionFormData, place: e.target.value })} />
-          <datalist id="competition-places">
-            {placesOf(competitions).map((place) => <option key={place} value={place} />)}
-          </datalist>
-          <Dropdown 
-            label="Year" 
-            options={Array.from({ length: 10 }, (_, i) => {
-              const year = new Date().getFullYear() - 2 + i;
-              return { value: year, label: year.toString() };
-            })}
-            value={competitionFormData.year}
-            onChange={(option) => setCompetitionFormData({ ...competitionFormData, year: option })}
-            placeholder="Select year"
-          />
-          {/*
-            * Chronological order: registration opens, fees fall due, then the
-            * meet runs. Both fee dates have to land before the meet starts, so
-            * reading them in the order they happen is also the order they are
-            * filled in — and the pickers below cap themselves at the day before
-            * the start date, so an invalid day cannot be chosen in the first
-            * place.
-            */}
-          <DarkInput label="Competition Opening Date" type="date"
-            value={competitionFormData.registrationOpenDate}
-            hint="Coaches cannot pay before this day. Must be before the start date. Leave blank to accept payment straight away."
-            max={previousDay(competitionFormData.startDate)}
-            onChange={(e) => setCompetitionFormData({ ...competitionFormData, registrationOpenDate: e.target.value })} />
-          <DarkInput label="Last Date to Pay Fees" type="date"
-            value={competitionFormData.feeDueDate}
-            hint="Last day the base fee alone is accepted. Must be before the start date. Leave blank for no late fee."
-            min={competitionFormData.registrationOpenDate || undefined}
-            max={previousDay(competitionFormData.startDate)}
-            onChange={(e) => setCompetitionFormData({ ...competitionFormData, feeDueDate: e.target.value })} />
-          <DarkInput label="Start Date" required type="date" value={competitionFormData.startDate}
-            onChange={(e) => setCompetitionFormData({ ...competitionFormData, startDate: e.target.value })} />
-          <DarkInput label="End Date" required type="date" value={competitionFormData.endDate}
-            min={competitionFormData.startDate || undefined}
-            onChange={(e) => setCompetitionFormData({ ...competitionFormData, endDate: e.target.value })} />
-        </div>
-
-        {/* Player Fee */}
-        <DarkInput 
-          label="BASE FEE (Per-player ₹)" 
-          required 
-          type="number" 
-          min="0"
-          step="1"
-          placeholder="e.g. 500" 
-          value={competitionFormData.playerFee === '' || competitionFormData.playerFee === undefined ? '' : competitionFormData.playerFee}
-          hint="This is the default per-player entry fee. Apparatus-wise fees (below) will be added on top of this amount."
-          onChange={(e) => {
-            const raw = e.target.value;
-            if (raw === '') {
-              setCompetitionFormData({ ...competitionFormData, playerFee: '' });
-              return;
-            }
-            const n = Number(raw);
-            setCompetitionFormData({ ...competitionFormData, playerFee: Number.isFinite(n) ? n : '' });
-          }}
-        />
-
-        {/* Late Fee */}
-        <DarkInput
-          label="LATE FEE (Per-player ₹)"
-          type="number"
-          min="0"
-          step="1"
-          placeholder="e.g. 200"
-          value={competitionFormData.lateFee === '' || competitionFormData.lateFee === undefined ? '' : competitionFormData.lateFee}
-          hint={lateFeeHint}
-          onChange={(e) => {
-            const raw = e.target.value;
-            if (raw === '') {
-              setCompetitionFormData({ ...competitionFormData, lateFee: '' });
-              return;
-            }
-            const n = Number(raw);
-            setCompetitionFormData({ ...competitionFormData, lateFee: Number.isFinite(n) ? n : '' });
-          }}
-        />
-
-        {/* COP: ages are measured on 31 December of the year the meet is held. */}
-        {competitionFormData.startDate && (
-          <p className="type-caption text-fg-muted m-0">
-            Players&apos; ages are counted on 31 Dec {competitionFormData.startDate.slice(0, 4)} (the year of the start date).
-          </p>
-        )}
-
-        {/* Apparatus Fees (Optional) */}
-        <div>
-          <p className="type-tag mb-3 text-accent-fg">
-            APPARATUS-WISE FEES (Optional)
-          </p>
-          <div className="space-y-3 p-4 rounded-xl border bg-surface-sunken border-line">
-            <p className="text-xs text-fg-muted mb-4 leading-relaxed">
-              Enter any additional fees for specific apparatuses here. These will be <strong>added on top</strong> of the base per-player fee. Leave blank for no additional charge.
-            </p>
-            {['Pole Mallakhamb', 'Hanging Mallakhamb', 'Rope Mallakhamb'].map(app => (
-              <DarkInput
-                key={app}
-                label={`${app} Fee (₹)`}
-                type="number"
-                min="0"
-                step="1"
-                placeholder={`Base fee applied if blank`}
-                value={competitionFormData.apparatusFees?.[app] ?? ''}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  setCompetitionFormData(prev => {
-                    const newFees = { ...(prev.apparatusFees || {}) };
-                    if (raw === '') {
-                      delete newFees[app];
-                    } else {
-                      const n = Number(raw);
-                      if (Number.isFinite(n)) newFees[app] = n;
-                    }
-                    return { ...prev, apparatusFees: newFees };
-                  });
-                }}
-              />
-            ))}
-          </div>
-        </div>
-
-        {/* Max Team Size — per team, per gender + age group */}
-        <div>
-          <p className="type-tag mb-3 text-accent-fg">
-            Max Team Size (per age group) <span className="text-danger-fg">*</span>
-          </p>
-          <div role="radiogroup" aria-label="Max team size per age group" className="grid grid-cols-2 gap-3">
-            {TEAM_SIZE_OPTIONS.map((option) => {
-              const checked = competitionFormData.maxTeamSize === option.value;
-              return (
-                <label key={option.value}
-                  className="flex flex-col gap-0.5 p-3 rounded-xl border cursor-pointer transition-all duration-200 min-h-[44px]"
-                  style={{
-                    background: checked ? `${alpha('rgb(var(--accent))', 0x14)}` : 'rgb(var(--ink) / 0.02)',
-                    borderColor: checked ? 'rgb(var(--accent))' : 'var(--line)',
-                  }}>
-                  <input type="radio" name="maxTeamSize" className="sr-only" checked={checked}
-                    onChange={() => setCompetitionFormData(prev => ({ ...prev, maxTeamSize: option.value }))} />
-                  <span className="text-sm font-bold text-ink">{option.value} Players</span>
-                  <span className="text-xs text-fg-muted">Best {option.counted} scores count per apparatus</span>
-                </label>
-              );
-            })}
-          </div>
-          <p className="text-xs text-fg-muted mt-2">
-            A coach can enter at most this many athletes per age group, and the Team Championship counts the best {TEAM_SIZE_OPTIONS.map(o => o.counted).join(' / ')}.
-          </p>
-        </div>
-
-        {/* Competition Types & Apparatus */}
-        <div>
-          <p className="type-tag mb-3 text-accent-fg">
-            Competition Types & Apparatus <span className="text-danger-fg">*</span>
-          </p>
-          <div className="space-y-4">
-            {[
-              { id: 'competition_1', label: 'Competition I', desc: 'Team Championship & Qualifier' },
-              { id: 'competition_2', label: 'Competition II', desc: 'All Round Individual Final' },
-              { id: 'competition_3', label: 'Competition III', desc: 'Apparatus Championship' },
-            ].map(ct => {
-              const checked = competitionFormData.competitionTypes.includes(ct.id);
-              return (
-                <div key={ct.id} className="p-3 rounded-xl border transition-all duration-200"
-                  style={{ background: checked ? `${alpha('rgb(var(--accent))', 0x08)}` : 'rgb(var(--ink) / 0.02)', borderColor: checked ? `${alpha('rgb(var(--accent))', 0x40)}` : 'var(--line)' }}>
-                  <label className="flex items-start gap-3 cursor-pointer mb-2">
-                    <input type="checkbox" className="sr-only" checked={checked} onChange={() => toggleCompetitionType(ct.id)} />
-                    <div className="w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 mt-0.5 transition-all"
-                      style={{ background: checked ? 'rgb(var(--accent))' : 'transparent', borderColor: checked ? 'rgb(var(--accent))' : 'rgb(var(--ink) / 0.3)' }}>
-                      {checked && <svg className="w-2.5 h-2.5 text-ink" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>}
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-ink">{ct.label}</p>
-                      <p className="text-xs text-fg-muted">{ct.desc}</p>
-                    </div>
-                  </label>
-                  
-                  {checked && (
-                    /* Male on the left, Female on the right: each gender runs
-                       its own apparatus in each competition type. */
-                    <div className="ml-7 mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {GENDER_COLUMNS.map(({ gender, label, accent }) => (
-                        <div key={gender} className="pl-3 border-l-2 space-y-2" style={{ borderColor: `${alpha(accent, 0x50)}` }}>
-                          <p className="text-[10px] font-bold tracking-wider uppercase mb-1" style={{ color: accent }}>{label}</p>
-                          {APPARATUS.map(app => {
-                            const allowed = isApparatusAllowedForGender(app, gender);
-                            const appChecked = allowed && (competitionFormData.apparatusByGender[ct.id]?.[gender] || []).includes(app);
-                            return (
-                              <label key={app} className={`flex items-center gap-2 ${allowed ? 'cursor-pointer' : 'cursor-not-allowed opacity-40'}`}
-                                title={allowed ? undefined : "Not part of the women's events (COP §11)"}>
-                                <input type="checkbox" className="sr-only" checked={appChecked} disabled={!allowed}
-                                  onChange={() => toggleGenderApparatus(ct.id, gender, app)} />
-                                <div className="w-3.5 h-3.5 rounded border flex items-center justify-center flex-shrink-0 transition-all"
-                                  style={{ background: appChecked ? 'rgb(var(--accent))' : 'transparent', borderColor: appChecked ? 'rgb(var(--accent))' : 'rgb(var(--ink) / 0.3)' }}>
-                                  {appChecked && <svg className="w-2 h-2 text-ink" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>}
-                                </div>
-                                <span className="text-xs font-semibold text-ink/80">{app}</span>
-                              </label>
-                            );
-                          })}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-
-
-        <DarkTextarea label="Description" placeholder="Optional description…" rows={3} value={competitionFormData.description}
-          onChange={(e) => setCompetitionFormData({ ...competitionFormData, description: e.target.value })} />
-
-        {/* Age Groups */}
-        <div>
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <p className="type-tag text-accent-fg">
-              Age Groups <span className="text-danger-fg">*</span>
-            </p>
-            {/* Fourteen cells is a lot of clicking for the common case, which is
-                "run every category". Clicking it again clears the lot. */}
-            <label className="flex items-center gap-2 p-2 -mr-2 rounded-lg cursor-pointer transition-all tap-safe">
-              <input type="checkbox" className="sr-only" checked={allAgeGroupsSelected} onChange={toggleAllAgeGroups} />
-              <div className="w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 transition-all"
-                style={{ background: allAgeGroupsSelected ? 'rgb(var(--accent))' : 'transparent', borderColor: allAgeGroupsSelected ? 'rgb(var(--accent))' : 'rgb(var(--ink) / 0.3)' }}>
-                {allAgeGroupsSelected && <svg className="w-2.5 h-2.5 text-ink" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>}
-              </div>
-              <span className="text-xs font-bold text-ink/70 whitespace-nowrap">
-                Select All ({competitionFormData.ageGroups.length}/{allValidAgeGroupPairs.length})
-              </span>
-            </label>
-          </div>
-          {/* `relative` for the same reason as the dialog body: this list
-              scrolls, so the `.sr-only` inputs inside it need it as their
-              containing block or they stay behind when it moves. */}
-          <div className="relative space-y-2 max-h-56 overflow-y-auto pr-1">
-            {defaultAgeGroups.map(ag => (
-              <div key={ag} className="p-3 rounded-xl border bg-surface-sunken border-line">
-                <p className="text-xs font-bold text-ink/60 mb-2">{ageGroupLabels[ag]}</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {['Male','Female'].map(gender => {
-                    const valid = isAgeGroupValidForGender(ag, gender);
-                    const checked = isAgeGroupSelected(ag, gender);
-                    return (
-                      <label key={gender} className={`flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-all ${!valid ? 'opacity-30 cursor-not-allowed' : ''}`}
-                        style={{ background: checked && valid ? `${alpha('rgb(var(--accent))', 0x12)}` : 'transparent' }}>
-                        <input type="checkbox" className="sr-only" checked={checked} disabled={!valid} onChange={() => valid && toggleAgeGroup(ag, gender)} />
-                        <div className="w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 transition-all"
-                          style={{ background: checked && valid ? 'rgb(var(--accent))' : 'transparent', borderColor: checked && valid ? 'rgb(var(--accent))' : 'rgb(var(--ink) / 0.3)' }}>
-                          {checked && valid && <svg className="w-2.5 h-2.5 text-ink" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>}
-                        </div>
-                        <span className="text-xs font-semibold text-ink/70">{gender}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
-          {/* Custom age groups (owner, 2026-11-15): this meet's own, beside the
-              COP ones — a name, an age range on 31 Dec of the meet year, and
-              which genders run it. */}
-          <div className="mt-4">
-            <div className="flex items-center justify-between gap-3 mb-2">
-              <p className="type-tag text-accent-fg">Custom Age Groups</p>
-              <button type="button" onClick={addCustomAgeGroup}
-                disabled={competitionFormData.customAgeGroups.length >= MAX_CUSTOM_AGE_GROUPS}
-                className="text-xs font-bold px-3 py-2 rounded-lg border border-line text-accent-fg tap-safe disabled:opacity-40">
-                + Add custom age group
-              </button>
-            </div>
-            <p className="text-xs text-ink/60 mb-2">
-              For groups the COP list does not have, e.g. &ldquo;Under 11&rdquo; (max 11) or &ldquo;Veterans 35+&rdquo; (min 35).
-              Age is on 31 Dec of the competition year; leave an end blank for no limit.
-            </p>
-            <div className="space-y-2">
-              {competitionFormData.customAgeGroups.map((row, i) => (
-                <div key={row.uid} className="p-3 rounded-xl border bg-surface-sunken border-line" data-testid="custom-age-group-row">
-                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_5.5rem_5.5rem_auto] gap-2 items-end">
-                    <DarkInput id={`custom-age-name-${row.uid}`} label="Name" required placeholder="e.g. Under 11" maxLength={CUSTOM_AGE_GROUP_LABEL_MAX}
-                      value={row.label} onChange={(e) => updateCustomAgeGroup(i, { label: e.target.value })} />
-                    <DarkInput id={`custom-age-min-${row.uid}`} label="Min age" placeholder="—" type="text" inputMode="numeric" maxLength={2}
-                      value={row.minAge} onChange={(e) => updateCustomAgeGroup(i, { minAge: e.target.value.replace(/\D/g, '') })} />
-                    <DarkInput id={`custom-age-max-${row.uid}`} label="Max age" placeholder="—" type="text" inputMode="numeric" maxLength={2}
-                      value={row.maxAge} onChange={(e) => updateCustomAgeGroup(i, { maxAge: e.target.value.replace(/\D/g, '') })} />
-                    <button type="button" onClick={() => removeCustomAgeGroup(i)} aria-label={`Remove ${row.label || 'custom age group'}`}
-                      className="text-xs font-bold px-3 py-2 rounded-lg border border-line text-danger-fg tap-safe">
-                      Remove
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 mt-2">
-                    {['Male', 'Female'].map((gender) => (
-                      <label key={gender} className="flex items-center gap-2 p-2 rounded-lg cursor-pointer transition-all"
-                        style={{ background: row[gender] ? `${alpha('rgb(var(--accent))', 0x12)}` : 'transparent' }}>
-                        <input type="checkbox" className="sr-only" checked={row[gender]} onChange={() => updateCustomAgeGroup(i, { [gender]: !row[gender] })} />
-                        <div className="w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 transition-all"
-                          style={{ background: row[gender] ? 'rgb(var(--accent))' : 'transparent', borderColor: row[gender] ? 'rgb(var(--accent))' : 'rgb(var(--ink) / 0.3)' }}>
-                          {row[gender] && <svg className="w-2.5 h-2.5 text-ink" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>}
-                        </div>
-                        <span className="text-xs font-semibold text-ink/70">{gender === 'Male' ? 'Boys' : 'Girls'}</span>
-                      </label>
-                    ))}
-                    {rangeText(row.minAge, row.maxAge) && (
-                      <span className="text-xs text-ink/60 ml-auto">{rangeText(row.minAge, row.maxAge)}</span>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        <CompetitionFormFields form={competitionFormData} setForm={setCompetitionFormData} places={placesOf(competitions)} />
 
         {/* Participation certificates (saved on their own button) */}
         {editingCompetition ? (

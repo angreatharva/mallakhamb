@@ -72,7 +72,7 @@ export const openSection = async (page, label) => {
  *
  * @param {import('@playwright/test').Locator} box - a checkbox locator
  */
-const tick = async (box) => {
+export const tick = async (box) => {
   if (!(await box.isChecked())) await box.locator('xpath=..').click();
 };
 
@@ -88,7 +88,7 @@ const tick = async (box) => {
  * @param {string} labelText
  * @param {string} optionLabel
  */
-const chooseFromDropdown = async (page, labelText, optionLabel) => {
+export const chooseFromDropdown = async (page, labelText, optionLabel) => {
   /*
    * `following::`, not `following-sibling::div[1]//`.
    *
@@ -100,7 +100,7 @@ const chooseFromDropdown = async (page, labelText, optionLabel) => {
    * "no dropdown" rather than a silently skipped choice.
    */
   const trigger = page.locator(
-    `xpath=(//label[starts-with(normalize-space(.), "${labelText}")]` +
+    `xpath=(//*[self::label or self::span][starts-with(normalize-space(.), "${labelText}")]` +
     '/following::button[@aria-haspopup="listbox"])[1]'
   );
   await expect(trigger, `no "${labelText}" dropdown in this modal`).toBeVisible();
@@ -121,7 +121,7 @@ const chooseFromDropdown = async (page, labelText, optionLabel) => {
  * @param {string} labelText
  * @param {'input'|'textarea'} [tag]
  */
-const field = (page, labelText, tag = 'input') =>
+export const field = (page, labelText, tag = 'input') =>
   page.locator(
     `xpath=//label[starts-with(normalize-space(.), "${labelText}")]/following::${tag}[1]`
   );
@@ -160,9 +160,6 @@ export const createAdmin = async (page, admin) => {
   await field(page, 'Name').fill(admin.name);
   await field(page, 'Email').fill(admin.email);
   await field(page, 'Password').fill(admin.password);
-  // Role defaults to Admin; set it anyway so the fixture does not depend on a
-  // default that is free to change.
-  await chooseFromDropdown(page, 'Role', 'Admin');
 
   await page.getByRole('button', { name: /^create$/i }).click();
   await expect(
