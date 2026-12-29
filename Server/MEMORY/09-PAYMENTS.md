@@ -113,7 +113,9 @@ touch Razorpay or fee calculation directly**; only reads/writes
 
 ## The webhook — `POST /api/webhooks/razorpay`
 
-Mounted with **no middleware at all**: no auth, no CSRF, no rate limiter, and
+Mounted with **no route middleware**: no auth, no rate limiter, exempt from CSRF
+by exact path in `csrf.middleware.js` (`WEBHOOK_PATHS`, since 2026-12-29 — until
+then the global CSRF check answered every delivery 403), and
 explicitly exempt from the competition lock (see
 [06-AUTH-AND-SECURITY.md](06-AUTH-AND-SECURITY.md)) — Razorpay is not a user,
 and refusing a late-arriving webhook wouldn't undo the charge, only lose the

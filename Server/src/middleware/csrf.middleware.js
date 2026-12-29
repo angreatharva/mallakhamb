@@ -18,6 +18,8 @@
  *    This keeps the API fully backward-compatible for all existing clients
  *    that use JWT authentication.
  *  - Safe HTTP methods (GET, HEAD, OPTIONS) are always exempt.
+ *  - The Razorpay webhook: a server, with no cookie and no way to get a token.
+ *    Its body is HMAC-signed and checked by PaymentService.verifySignature.
  *
  * Cookieless browsers (iPhone / Safari ITP):
  *  The SPA and this API are different sites (render.yaml; `onrender.com` is on
@@ -45,6 +47,9 @@ const { crossSiteCookiePolicy, COOKIE_NAMES, isAuthCookieName } = require('../ut
 
 /** Cookie name used to store the CSRF token */
 const CSRF_COOKIE_NAME = 'csrf-token';
+
+/** Razorpay's webhook, at both addresses it is served on; POST only, exact match. */
+const WEBHOOK_PATHS = new Set(['/api/webhooks/razorpay', '/api/public/payments/razorpay/webhook']);
 
 /** Header name the client must send the token in */
 const CSRF_HEADER_NAME = 'x-csrf-token';
@@ -206,6 +211,10 @@ function createCsrfMiddleware(options = {}) {
   return function csrfMiddleware(req, res, next) {
     // Safe methods never need CSRF protection
     if (SAFE_METHODS.has(req.method)) {
+      return next();
+    }
+
+    if (req.method === 'POST' && WEBHOOK_PATHS.has(req.path)) {
       return next();
     }
 
