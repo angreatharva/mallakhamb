@@ -21,7 +21,10 @@ const KEY_SECRET = 'test_razorpay_key_secret_for_binding';
 const mockRazorpayState = { payments: new Map(), orders: new Map() };
 
 jest.mock('razorpay', () => jest.fn().mockImplementation(() => ({
-  payments: { fetch: async (id) => mockRazorpayState.payments.get(id) },
+  payments: {
+    fetch: async (id) => mockRazorpayState.payments.get(id),
+    capture: async (...args) => mockRazorpayState.capture(...args),
+  },
   orders: {
     fetch: async (id) => mockRazorpayState.orders.get(id),
     create: async ({ notes }) => {
@@ -59,6 +62,7 @@ afterAll(() => {
 beforeEach(() => {
   mockRazorpayState.payments.clear();
   mockRazorpayState.orders.clear();
+  mockRazorpayState.capture = async () => { throw new Error('capture not expected'); };
 });
 
 /** One coach with the same two-athlete team entered (unpaid) at two meets. */
@@ -148,6 +152,51 @@ describe('verifyTeamPaymentAndSubmit binds a payment to its registration', () =>
     await expect(coachService.verifyTeamPaymentAndSubmit(ids.coach, ids.meetB, first))
       .rejects.toThrow(/already been used/);
     expect((await entryAt(ids.meetB)).isSubmitted).toBe(false);
+  });
+});
+
+describe('only captured money pays for an entry', () => {
+  /** An authorized payment for meet A. */
+  async function authorized() {
+    const ids = await seed();
+    const payload = payment({
+      orderId: 'order_AU', paymentId: 'pay_AU', amount: 20000,
+      notes: { coachId: String(ids.coach), competitionId: String(ids.meetA), teamId: String(ids.team) },
+    });
+    const entity = mockRazorpayState.payments.get('pay_AU');
+    entity.status = 'authorized';
+    return { ids, payload, entity };
+  }
+
+  it('captures an authorized payment before submitting the team', async () => {
+    const { ids, payload, entity } = await authorized();
+    const capture = jest.fn(async () => ({ ...entity, status: 'captured' }));
+    mockRazorpayState.capture = capture;
+
+    await coachService.verifyTeamPaymentAndSubmit(ids.coach, ids.meetA, payload);
+
+    expect(capture).toHaveBeenCalledWith('pay_AU', 20000, 'INR');
+    expect((await entryAt(ids.meetA)).isSubmitted).toBe(true);
+    expect((await col('transactions').findOne({})).metadata.razorpay_status).toBe('captured');
+  });
+
+  it('goes on when Razorpay captured it first', async () => {
+    const { ids, payload, entity } = await authorized();
+    mockRazorpayState.capture = async () => {
+      entity.status = 'captured';
+      throw new Error('This payment has already been captured');
+    };
+
+    await coachService.verifyTeamPaymentAndSubmit(ids.coach, ids.meetA, payload);
+    expect((await entryAt(ids.meetA)).isSubmitted).toBe(true);
+  });
+
+  it('leaves the team unpaid when the money cannot be captured', async () => {
+    const { ids, payload } = await authorized();
+
+    await expect(coachService.verifyTeamPaymentAndSubmit(ids.coach, ids.meetA, payload)).rejects.toThrow(/do not pay again/);
+    expect(await entryAt(ids.meetA)).toMatchObject({ isSubmitted: false, paymentStatus: 'pending' });
+    expect(await col('transactions').countDocuments({})).toBe(0);
   });
 });
 

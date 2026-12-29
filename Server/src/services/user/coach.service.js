@@ -54,6 +54,7 @@ const {
   assertOrderIsFor,
   assertPaymentNotUsed,
   isPaymentSuccessful,
+  ensureCaptured,
 } = require('../payment/razorpay.gateway');
 const { completeTeamEntry, recordPayment } = require('../payment/team-payment');
 
@@ -1365,6 +1366,7 @@ class CoachService extends UserService {
         throw new NotFoundError('Team not found');
       }
 
+      paymentDetails = await ensureCaptured(this.config, paymentDetails);
       const { playerCount, feeWindow } = await completeTeamEntry(
         { competitionRepository: this.competitionRepository, logger: this.logger },
         {

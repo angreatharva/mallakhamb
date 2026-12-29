@@ -441,6 +441,35 @@ class CompetitionRepository extends BaseRepository {
   }
 
   /**
+   * Mark a registration paid and submitted, unless it is submitted already: two
+   * payments confirmed at the same moment must not both count. The condition is
+   * part of the write.
+   *
+   * @param {string} competitionId
+   * @param {string} teamId
+   * @param {Object} fields - registration fields to set, unprefixed
+   * @returns {Promise<boolean>} false when the team is submitted or not entered
+   */
+  async submitPaidRegistration(competitionId, teamId, fields) {
+    try {
+      const open = { team: convertToObjectId(teamId), isSubmitted: { $ne: true } };
+      const result = await this.model.updateOne(
+        { _id: competitionId, isDeleted: { $ne: true }, registeredTeams: { $elemMatch: open } },
+        { $set: prefixRegistrationFields(fields) },
+        { arrayFilters: [{ 'registration.team': open.team, 'registration.isSubmitted': open.isSubmitted }] }
+      );
+      return result.matchedCount > 0;
+    } catch (error) {
+      this.logger.error('CompetitionRepository.submitPaidRegistration error', {
+        competitionId,
+        teamId,
+        error: error.message,
+      });
+      throw error;
+    }
+  }
+
+  /**
    * Set fields on ONE athlete's squad place inside ONE team's registration.
    *
    * Two nested `arrayFilters` identifiers, because the target is two levels

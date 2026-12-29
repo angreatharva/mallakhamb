@@ -20,6 +20,12 @@
  */
 
 const crypto = require('crypto');
+
+const mockOrders = new Map();
+jest.mock('razorpay', () => jest.fn().mockImplementation(() => ({
+  orders: { fetch: async (id) => mockOrders.get(id) || { id, notes: [] } },
+})));
+
 const mongoose = require('mongoose');
 
 const PaymentService = require('../../src/services/payment/payment.service');
@@ -37,7 +43,7 @@ const WEBHOOK_SECRET = 'test-razorpay-secret';
 const ORDER_ID = 'order_TESTWEBHOOK01';
 
 const config = {
-  get: (path) => (path === 'razorpay.keySecret' ? WEBHOOK_SECRET : undefined),
+  get: (path) => ({ 'razorpay.keySecret': WEBHOOK_SECRET, 'razorpay.keyId': 'rzp_test_webhook' }[path]),
 };
 
 /** Razorpay reports amounts in paise. */
@@ -252,6 +258,52 @@ describe('reconcileWebhook', () => {
     await up();
 
     expect((await registration()).paymentAmount).toBe(2500);
+  });
+
+  test('money for a team withdrawn while paying is recorded for review, once', async () => {
+    mockOrders.set(ORDER_ID, { id: ORDER_ID, notes: { competitionId: String(competitionId), coachId: String(coachId), teamId: String(teamId) } });
+    await new CompetitionRepository(noopLogger).removeTeam(competitionId, teamId);
+
+    expect((await deliver(capturedEvent(ORDER_ID, 250000))).processed).toBe(true);
+    await deliver(capturedEvent(ORDER_ID, 250000));
+
+    const rows = await Transaction.find({ competition: competitionId }).lean();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ amount: 2500, type: 'other', paymentStatus: 'completed', metadata: { needsReview: true } });
+    expect(String(rows[0].team)).toBe(String(teamId));
+  });
+
+  test("money for another system's order is left alone", async () => {
+    mockOrders.set('order_ELSEWHERE', { notes: { competitionId: String(new mongoose.Types.ObjectId()), coachId: String(coachId), teamId: String(teamId) } });
+
+    expect((await deliver(capturedEvent('order_ELSEWHERE', 250000))).processed).toBe(false);
+    expect(await Transaction.countDocuments({})).toBe(0);
+  });
+
+  test('of two payments confirmed at the same moment, one pays and the other is recorded for review', async () => {
+    const second = capturedEvent(ORDER_ID, 250000);
+    second.payload.payment.entity.id = 'pay_SECOND';
+    // Both read the entry before either writes.
+    const find = CompetitionRepository.prototype.findOne;
+    let waiting = [];
+    const spy = jest.spyOn(CompetitionRepository.prototype, 'findOne').mockImplementation(async function both(...args) {
+      const found = await find.apply(this, args);
+      await new Promise((resolve) => {
+        waiting.push(resolve);
+        if (waiting.length === 2) waiting.forEach((go) => go());
+      });
+      return found;
+    });
+    try {
+      await Promise.all([deliver(capturedEvent(ORDER_ID, 250000)), deliver(second)]);
+    } finally {
+      spy.mockRestore();
+    }
+
+    const rows = await Transaction.find({ competition: competitionId }).lean();
+    expect(rows.map((r) => r.type).sort()).toEqual(['other', 'team_submission']);
+    const used = rows.find((r) => r.type === 'team_submission');
+    expect((await registration()).paymentId).toBe(used.metadata.razorpay_payment_id);
   });
 
   test('an unknown order id is reported, not thrown', async () => {
