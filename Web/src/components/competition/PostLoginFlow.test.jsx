@@ -63,6 +63,7 @@ beforeEach(() => {
     selectedLevel: 'district',
     setSelectedLevel: vi.fn(),
     isLoading: false,
+    nearby: { place: null, status: 'idle', locate: vi.fn(), setPlace: vi.fn() },
     switchCompetition: vi.fn(() => Promise.resolve()),
     mergeAssignedAndSelectCompetition: vi.fn(),
     fetchAssignedCompetitions: vi.fn(() => Promise.resolve()),
@@ -195,3 +196,55 @@ describe('Competition chooser — one competition goes straight through', () => 
   });
 });
 
+
+describe('Nearby first, with one tap to every place', () => {
+  const near = (town) => { h.ctx.nearby.place = { town, names: [town], located: true }; };
+  const pune = { ...meet('c2', 'district', 'Pune Open'), place: 'Pune' };
+  const mumbai = { ...meet('c1', 'district', 'Mumbai Open'), place: 'MUMBAI' };
+
+  it('level chooser counts only the meets in the town, whatever the case', async () => {
+    near('Mumbai');
+    h.judgeList = reply([mumbai, pune]);
+    render(<LevelSelectionScreen userType="judge" />);
+    expect(await screen.findByText('1 competition in Mumbai')).toBeInTheDocument();
+  });
+
+  it('lists the nearby meet without opening it, and "Show all places" clears the filter', async () => {
+    near('Mumbai');
+    h.judgeList = reply([mumbai, pune]);
+    render(<CompetitionSelectionScreen userType="judge" />);
+    expect(await screen.findByText('Mumbai Open')).toBeInTheDocument();
+    expect(screen.queryByText('Pune Open')).not.toBeInTheDocument();
+    expect(h.navigate).not.toHaveBeenCalled();
+    screen.getByText('Show all places').click();
+    expect(h.ctx.nearby.setPlace).toHaveBeenCalledWith({ town: '', names: [] });
+  });
+
+  it('nothing in the town: every place is shown, and it says why', async () => {
+    near('Satara');
+    h.judgeList = reply([mumbai, pune]);
+    render(<CompetitionSelectionScreen userType="judge" />);
+    expect(await screen.findByText('Pune Open')).toBeInTheDocument();
+    expect(screen.getByText(/No competitions in Satara here/)).toBeInTheDocument();
+  });
+
+  it('location refused: every meet is still there to choose', async () => {
+    h.ctx.nearby.status = 'denied';
+    h.judgeList = reply([mumbai, pune]);
+    render(<CompetitionSelectionScreen userType="judge" />);
+    expect(await screen.findByText('Mumbai Open')).toBeInTheDocument();
+    expect(screen.getByText(/Location is blocked/)).toBeInTheDocument();
+  });
+
+  it('coach: a picked meet the filter then hides can no longer be registered', async () => {
+    h.coachList = [mumbai, pune];
+    const { rerender } = render(<CompetitionSelectionScreen userType="coach" />);
+    const row = await screen.findByText('Pune Open');
+    act(() => row.click());
+    const go = () => screen.getByRole('button', { name: /Register Team/ });
+    expect(go()).toBeEnabled();
+    near('Mumbai');
+    rerender(<CompetitionSelectionScreen userType="coach" />);
+    expect(go()).toBeDisabled();
+  });
+});

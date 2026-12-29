@@ -238,7 +238,9 @@ groups:
           service: mallakhamb-api
           severity: warning
         annotations:
-          summary: 'Event-loop lag p99 is above 200 ms ({{ humanizeDuration $values.A.Value }}).'
+          summary: >-
+            The API is stalling: event-loop lag p99 is above 200 ms (Node), or over 10 % of the time goes to garbage
+            collection (Java). Value: {{ printf "%.3f" $values.A.Value }}.
           description: >-
             Every request and socket event waits behind this. First look: Runtime → CPU and GC; API overview → "Slowest
             routes". Runbook: PLAN.md §8 "Slow API / Event loop blocked".
@@ -254,7 +256,9 @@ groups:
             datasourceUid: grafanacloud-prom
             model:
               refId: A
-              expr: 'nodejs_eventloop_lag_p99_seconds{scrape_job="mallakhamb-api"}'
+              expr: >-
+                (nodejs_eventloop_lag_p99_seconds{scrape_job="mallakhamb-api"} > 0.2) or (sum by (instance)
+                (rate(jvm_gc_collection_seconds_sum{scrape_job="mallakhamb-api"}[5m])) > 0.1)
               instant: true
               range: false
               intervalMs: 60000
@@ -275,7 +279,7 @@ groups:
                 - evaluator:
                     type: gt
                     params:
-                      - 0.2
+                      - 0
               datasource:
                 type: __expr__
                 uid: __expr__
@@ -290,7 +294,9 @@ groups:
           service: mallakhamb-api
           severity: warning
         annotations:
-          summary: 'API memory is above 85 % of its 4 GiB budget ({{ humanize1024 $values.A.Value }}B).'
+          summary: >-
+            API memory is near its limit: above 85 % of the 4 GiB budget (Node) or above 900 MiB (Java) ({{ humanize1024
+            $values.A.Value }}B).
           description: >-
             Past the budget the VM swaps, then the kernel may kill the process, which drops every live tablet connection
             (systemd restarts it). First look: Runtime → RSS and heap, then the Host row. Runbook: PLAN.md §8 "Memory
@@ -307,7 +313,10 @@ groups:
             datasourceUid: grafanacloud-prom
             model:
               refId: A
-              expr: 'process_resident_memory_bytes{scrape_job="mallakhamb-api"}'
+              expr: >-
+                (process_resident_memory_bytes{scrape_job="mallakhamb-api"} > 3650722202) or
+                (process_resident_memory_bytes{scrape_job="mallakhamb-api"} > 943718400 and on (instance)
+                jvm_runtime_info{scrape_job="mallakhamb-api"})
               instant: true
               range: false
               intervalMs: 60000
@@ -328,7 +337,7 @@ groups:
                 - evaluator:
                     type: gt
                     params:
-                      - 3650722202
+                      - 0
               datasource:
                 type: __expr__
                 uid: __expr__

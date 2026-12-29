@@ -96,6 +96,12 @@ function createAuthController(container) {
       res.json({ success: true, data: { competitions, count: competitions.length } });
     }),
 
+    /** @route POST /api/auth/nearby-place */
+    nearbyPlace: asyncHandler(async (req, res) => {
+      const place = await container.resolve('placeLookupService').lookup(req.body.latitude, req.body.longitude);
+      res.json({ success: true, data: place });
+    }),
+
     // ==================== Session ====================
 
     /** @route POST /api/auth/logout */

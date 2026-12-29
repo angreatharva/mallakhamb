@@ -5,6 +5,7 @@ import { secureStorage } from '@/utils/auth/secureStorage.js';
 import { logger } from '@/infrastructure/logger.js';
 import { authAPI } from '@/services/auth/auth.api.js';
 import { normalizeLevel, competitionsAtLevel } from '@/utils/competition/levels.js';
+import { useNearbyPlace } from '@/hooks/useNearbyPlace.js';
 import { registerCustomAgeGroups } from '@/utils/competition/ageEligibility.js';
 
 const CompetitionContext = createContext();
@@ -65,6 +66,9 @@ export const CompetitionProvider = ({ children, userType }) => {
   const [assignedCompetitions, setAssignedCompetitions] = useState([]);
   const [selectedLevel, setSelectedLevelState] = useState(() => getStoredLevel(userType));
   const [isLoading, setIsLoading] = useState(true);
+  // Where the chooser screens are narrowed to; here so both share one answer.
+  const nearby = useNearbyPlace(userType);
+  const setNearbyPlace = nearby.setPlace;
   const [error, setError] = useState(null);
 
   // Name every meet's custom age groups for screens that hold only a key
@@ -290,12 +294,13 @@ export const CompetitionProvider = ({ children, userType }) => {
     setCurrentCompetition(null);
     setAssignedCompetitions([]);
     setSelectedLevelState(null);
+    setNearbyPlace(null);
     setError(null);
     if (userType) {
       secureStorage.removeItem(`${userType}_current_competition`);
       secureStorage.removeItem(`${userType}_selected_level`);
     }
-  }, [userType]);
+  }, [userType, setNearbyPlace]);
 
   // When auth user type clears (logout), drop in-memory competition state so
   // a new login does not inherit the previous session's selection.
@@ -447,6 +452,7 @@ export const CompetitionProvider = ({ children, userType }) => {
     competitionsForSelectedLevel,
     setSelectedLevel,
     clearSelectedLevel,
+    nearby,
     isLoading,
     error,
     switchCompetition,

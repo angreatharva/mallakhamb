@@ -16,5 +16,7 @@ export const authAPI = {
   // A player with no email: Player ID + the code their coach was given on approving.
   resetWithCoachCode: (identifier, code, password) => api.post('/auth/reset-password-coach', { identifier, code, password }),
   getAssignedCompetitions: () => api.get('/auth/competitions/assigned'),
+  // The town a device is in: { town, names }.
+  lookupPlace: (latitude, longitude) => api.post('/auth/nearby-place', { latitude, longitude }),
   setCompetition: (competitionId) => api.post('/auth/set-competition', { competitionId }),
 };

@@ -13,6 +13,7 @@
 
 const express = require('express');
 const createAuthMiddleware = require('../middleware/auth.middleware');
+const { createUserRateLimitMiddleware } = require('../middleware/security.middleware');
 const { handleValidationErrors } = require('../middleware/validation.middleware');
 const authValidators = require('../validators/auth.validator');
 const accountValidators = require('../validators/account.validator');
@@ -85,6 +86,20 @@ function createAuthRoutes(container) {
    * @access  Authenticated users
    */
   router.get('/competitions/assigned', authMiddleware, authController.getAssignedCompetitions);
+
+  /**
+   * @route   POST /api/auth/nearby-place
+   * @desc    The town a device is in. POST so the position stays out of URLs and access logs.
+   * @access  Authenticated users
+   */
+  router.post(
+    '/nearby-place',
+    authMiddleware,
+    createUserRateLimitMiddleware(container),
+    accountValidators.nearbyPlace(),
+    handleValidationErrors,
+    authController.nearbyPlace
+  );
 
   /**
    * @route   POST /api/auth/logout

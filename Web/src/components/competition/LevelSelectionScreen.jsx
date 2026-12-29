@@ -10,6 +10,8 @@ import { coachAPI, playerAPI } from '@/services/api';
 import { judgeAPI } from '@/services/public/judge.api';
 import { logger } from '@/infrastructure/logger';
 import { COMPETITION_LEVELS, LEVEL_META, countByLevel } from '@/utils/competition/levels';
+import { competitionsIn } from '@/utils/competition/nearby';
+import PlaceFilter from './PlaceFilter';
 import { Button, Heading, RunningOrder, RunningOrderItem, Tag } from '@/components/ui';
 
 /**
@@ -28,7 +30,7 @@ const SELECT_COMPETITION_PATH = {
 // ─── Level row ────────────────────────────────────────────────────────────────
 
 /** One level in the running order: its name, its blurb, and how many meets it holds. */
-const LevelRow = ({ level, count, counting = false, isSelected, onSelect, disabled, index }) => {
+const LevelRow = ({ level, count, town = '', counting = false, isSelected, onSelect, disabled, index }) => {
   const meta = LEVEL_META[level];
   const isEmpty = !counting && count === 0;
 
@@ -53,7 +55,7 @@ const LevelRow = ({ level, count, counting = false, isSelected, onSelect, disabl
         </Tag>
       ) : (
         <Tag tone={isEmpty ? 'neutral' : 'accent'}>
-          {count === 1 ? '1 competition' : `${count} competitions`}
+          {count === 1 ? '1 competition' : `${count} competitions`}{town && ` in ${town}`}
         </Tag>
       )}
     />
@@ -63,6 +65,7 @@ const LevelRow = ({ level, count, counting = false, isSelected, onSelect, disabl
 LevelRow.propTypes = {
   level: PropTypes.oneOf(COMPETITION_LEVELS).isRequired,
   count: PropTypes.number.isRequired,
+  town: PropTypes.string,
   counting: PropTypes.bool,
   isSelected: PropTypes.bool,
   onSelect: PropTypes.func.isRequired,
@@ -85,7 +88,7 @@ LevelRow.propTypes = {
  */
 const LevelSelectionScreen = ({ userType }) => {
   const navigate = useNavigate();
-  const { assignedCompetitions, selectedLevel, setSelectedLevel, isLoading } = useCompetition();
+  const { assignedCompetitions, selectedLevel, setSelectedLevel, isLoading, nearby } = useCompetition();
   const { user } = useAuth();
   const [pendingLevel, setPendingLevel] = useState(selectedLevel);
   const [scopedCompetitions, setScopedCompetitions] = useState(null);
@@ -157,7 +160,16 @@ const LevelSelectionScreen = ({ userType }) => {
   }, [judgeHasNoSeats, navigate]);
 
   const sourceCompetitions = scopedCompetitions ?? assignedCompetitions;
-  const counts = useMemo(() => countByLevel(sourceCompetitions), [sourceCompetitions]);
+  // Nearby meets are counted first; with none in that place, every meet is.
+  const nearbyCompetitions = useMemo(
+    () => competitionsIn(sourceCompetitions, nearby.place?.names),
+    [sourceCompetitions, nearby.place]
+  );
+  const town = nearbyCompetitions.length > 0 ? nearby.place?.town : '';
+  const counts = useMemo(
+    () => countByLevel(nearbyCompetitions.length > 0 ? nearbyCompetitions : sourceCompetitions),
+    [nearbyCompetitions, sourceCompetitions]
+  );
 
   /*
    * Still counting? Coach, player and judge fetch their own list, so until it
@@ -201,8 +213,9 @@ const LevelSelectionScreen = ({ userType }) => {
     // `h-dvh` with the row region as the only scrolling child, matching
     // CompetitionSelectionScreen — growing the page instead pushes the primary
     // action past the fold on a short viewport.
-    <div className="h-dvh bg-bg text-fg">
-      <div className="h-full flex flex-col items-center px-[var(--pad)] py-8 md:py-10 [@media(max-height:700px)]:py-4">
+    // A sideways phone has no room for a scrolling list: there the page scrolls.
+    <div className="h-dvh [@media(max-height:500px)]:h-auto [@media(max-height:500px)]:min-h-dvh bg-bg text-fg">
+      <div className="h-full [@media(max-height:500px)]:h-auto flex flex-col items-center px-[var(--pad)] py-8 md:py-10 [@media(max-height:700px)]:py-4">
         <div className="w-full max-w-3xl flex-1 min-h-0 flex flex-col justify-center">
           <header className="grid justify-items-start gap-3 mb-8 shrink-0 [@media(max-height:700px)]:mb-5 [@media(max-height:500px)]:mb-3">
             <Tag tone="accent" className="[@media(max-height:500px)]:hidden">Level Selection</Tag>
@@ -212,6 +225,8 @@ const LevelSelectionScreen = ({ userType }) => {
             </p>
           </header>
 
+          <PlaceFilter competitions={sourceCompetitions} />
+
           <div className="min-h-0 overflow-y-auto mb-6">
             <RunningOrder label="Competition levels">
               {COMPETITION_LEVELS.map((level, i) => (
@@ -219,6 +234,7 @@ const LevelSelectionScreen = ({ userType }) => {
                   key={level}
                   level={level}
                   count={counts[level]}
+                  town={town}
                   counting={counting}
                   isSelected={pendingLevel === level}
                   onSelect={setPendingLevel}

@@ -40,6 +40,11 @@ const updateMe = () => [
   body(['stateUnit', 'registrationNumber', 'certificationLevel']).optional({ values: 'null' }).trim().isLength({ max: 100 }).escape(),
 ];
 
+const nearbyPlace = () => [
+  body('latitude').isFloat({ min: -90, max: 90 }).withMessage('latitude must be between -90 and 90').toFloat(),
+  body('longitude').isFloat({ min: -180, max: 180 }).withMessage('longitude must be between -180 and 180').toFloat(),
+];
+
 const changePassword = () => [
   body('currentPassword').notEmpty().withMessage('Current password is required'),
   password('newPassword'),
@@ -77,6 +82,7 @@ const completeCoachReset = () => [
 ];
 
 module.exports = {
+  nearbyPlace,
   decideRequest,
   completeCoachReset,
   updateMe,

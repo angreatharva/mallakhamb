@@ -833,6 +833,18 @@ function buildPaths() {
     responses: { 200: ok('Assigned competitions', { type: 'array', items: ref('Competition') }) },
   }));
 
+  add('/api/auth/nearby-place', 'post', op({
+    tag: 'Auth', operationId: 'nearbyPlace',
+    summary: 'The town a device is in',
+    description: 'Used to show nearby competitions first. The position is neither stored nor logged. 503 when no geocoding key is configured or Google does not answer.',
+    requestBody: jsonBody(inline({ latitude: { type: 'number' }, longitude: { type: 'number' } }, ['latitude', 'longitude'])),
+    responses: {
+      200: ok('Town, and every name a competition place may match', inline({ town: { ...S.str, nullable: true }, names: { type: 'array', items: S.str } })),
+      ...VALIDATION_ERROR,
+      503: errorResponse('Lookup is off or unavailable'),
+    },
+  }));
+
   // ===================== Players =====================
 
   add('/api/players/register', 'post', op({

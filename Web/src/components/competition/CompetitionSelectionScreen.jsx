@@ -10,6 +10,8 @@ import toast from 'react-hot-toast';
 import { logger } from '@/infrastructure/logger';
 import { secureStorage } from '@/utils/auth/secureStorage';
 import { competitionsAtLevel, levelLabel } from '@/utils/competition/levels';
+import { competitionsIn } from '@/utils/competition/nearby';
+import PlaceFilter from './PlaceFilter';
 import { seatsForMeet, judgeAtMeet } from '@/pages/judge/judgeSeats';
 import { ArrowRight, Layers, Search, X } from 'lucide-react';
 import {
@@ -68,8 +70,9 @@ const CompetitionSelectionScreen = ({ userType, onCompetitionSelected }) => {
     isLoading,
     mergeAssignedAndSelectCompetition,
     fetchAssignedCompetitions,
+    nearby,
   } = useCompetition();
-  const [selectedCompetition, setSelectedCompetition] = useState(null);
+  const [pickedCompetition, setSelectedCompetition] = useState(null);
   const [isSelecting, setIsSelecting] = useState(false);
   // The automatic pass-through failed: show the list so it can be done by hand.
   const [autoFailed, setAutoFailed] = useState(false);
@@ -241,11 +244,22 @@ const CompetitionSelectionScreen = ({ userType, onCompetitionSelected }) => {
    * Applied to every role's list, whichever endpoint it came from, so there is
    * one place the narrowing happens and no role can quietly skip it.
    */
-  const competitions = competitionsAtLevel(sourceCompetitions, selectedLevel);
+  const levelCompetitions = competitionsAtLevel(sourceCompetitions, selectedLevel);
+  // Then the meets in the user's place — or every place, when it has none.
+  const nearbyCompetitions = competitionsIn(levelCompetitions, nearby.place?.names);
+  const competitions = nearbyCompetitions.length > 0 ? nearbyCompetitions : levelCompetitions;
+  // A pick the place filter has since hidden is no pick: a coach would enter
+  // their team into a meet they cannot see.
+  const selectedCompetition = competitions.some((c) => (c._id || c.id) === pickedCompetition)
+    ? pickedCompetition
+    : null;
 
   /*
    * One meet at this level and nothing to decide — go straight through, for
    * every role, without ever drawing the list (see `autoTarget` in the render).
+   *
+   * Counted before the place filter: a location must never choose a meet for
+   * somebody who has others.
    *
    * Gated on `selectedLevel` so it can never fire before the level step.
    * Never for a PLAYER: their flow is Level → Team → Competition, and the
@@ -254,7 +268,7 @@ const CompetitionSelectionScreen = ({ userType, onCompetitionSelected }) => {
    * choosing a meet they are not in registers the team for it, and that stays
    * a deliberate tap.
    */
-  const onlyCompetition = competitions?.length === 1 ? competitions[0] : null;
+  const onlyCompetition = levelCompetitions.length === 1 ? levelCompetitions[0] : null;
   const coachAlreadyIn = (id) => (assignedCompetitions || [])
     .some((c) => String(c._id || c.id) === String(id));
   const autoTarget = !loading && selectedLevel && onlyCompetition
@@ -629,8 +643,9 @@ const CompetitionSelectionScreen = ({ userType, onCompetitionSelected }) => {
     // pushed "Register Team & Continue" past the fold — 24px past it with only
     // three competitions on a 695px-tall window, and further with every extra
     // card — so the primary action needed a scroll nobody knew to make.
-    <div className="h-dvh bg-bg text-fg">
-      <div className="h-full flex flex-col items-center px-[var(--pad)] py-8 md:py-10 [@media(max-height:700px)]:py-4">
+    // A sideways phone has no room for a scrolling list: there the page scrolls.
+    <div className="h-dvh [@media(max-height:500px)]:h-auto [@media(max-height:500px)]:min-h-dvh bg-bg text-fg">
+      <div className="h-full [@media(max-height:500px)]:h-auto flex flex-col items-center px-[var(--pad)] py-8 md:py-10 [@media(max-height:700px)]:py-4">
         {/*
           * Header, search and CTA are `shrink-0`; the list region is the one
           * item allowed to shrink, so it absorbs every overflow. `justify-center`
@@ -662,6 +677,8 @@ const CompetitionSelectionScreen = ({ userType, onCompetitionSelected }) => {
               </TextLink>
             )}
           </header>
+
+          <PlaceFilter competitions={sourceCompetitions} listed={levelCompetitions} />
 
           {/* Search */}
           {competitions.length > 0 && (

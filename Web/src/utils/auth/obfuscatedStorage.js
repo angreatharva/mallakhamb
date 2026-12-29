@@ -53,7 +53,7 @@ const getEncryptionKey = () =>
  * the previous user's meet and level, and the next sign-in for that role
  * inherited both.
  */
-const ROLE_KEY_SUFFIXES = ['token', 'user', 'current_competition', 'selected_level'];
+const ROLE_KEY_SUFFIXES = ['token', 'user', 'current_competition', 'selected_level', 'near_place'];
 
 export const obfuscatedStorage = {
   setItem: (key, value) => {

@@ -207,6 +207,10 @@ class ConfigManager {
         token: this.getString('OCR_TOKEN', ''),
         timeoutMs: this.getNumber('OCR_TIMEOUT_MS', 60000),
       },
+      // Google Geocoding, for "competitions near me". Empty key = off: people pick a place by hand.
+      geocoding: {
+        apiKey: this.getString('GOOGLE_GEOCODING_API_KEY', ''),
+      },
       observability: {
         /**
          * Bearer token(s) for GET /metrics, which Grafana Cloud scrapes.

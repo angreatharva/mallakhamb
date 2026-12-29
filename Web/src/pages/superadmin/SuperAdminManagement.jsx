@@ -28,6 +28,7 @@ import { isApparatusAllowedForGender } from '@/utils/scoring/copRules';
 import { TEAM_SIZE_OPTIONS } from '@/utils/scoring/teamSize';
 import { COMPETITION_LEVELS, levelLabel } from '@/utils/competition/levels';
 import { DarkCard, FadeIn, EmptyState, LoadingState, DarkBtn, DarkSearch } from '@/components/admin/AdminKit';
+import { placesOf } from '@/utils/competition/nearby';
 import { matchesSearch } from '@/utils/ui/search';
 
 /*
@@ -1151,8 +1152,12 @@ const SuperAdminManagement = () => {
             onChange={(option) => setCompetitionFormData({ ...competitionFormData, level: option })}
             placeholder="Select level"
           />
-          <DarkInput label="Place" required placeholder="City / Venue" value={competitionFormData.place}
+          <DarkInput label="Place" required placeholder="City, e.g. Mumbai" value={competitionFormData.place}
+            list="competition-places" hint="People near this city see the competition first. Add a venue before the city: Dadar, Mumbai."
             onChange={(e) => setCompetitionFormData({ ...competitionFormData, place: e.target.value })} />
+          <datalist id="competition-places">
+            {placesOf(competitions).map((place) => <option key={place} value={place} />)}
+          </datalist>
           <Dropdown 
             label="Year" 
             options={Array.from({ length: 10 }, (_, i) => {
