@@ -9,6 +9,9 @@
 const crypto = require('crypto');
 const request = require('supertest');
 
+// An order Razorpay knows, but not one of ours.
+jest.mock('razorpay', () => jest.fn().mockImplementation(() => ({ orders: { fetch: async (id) => ({ id, notes: [] }) } })));
+
 const SECRET = 'webhook-secret-for-csrf-test';
 const BODY = JSON.stringify({
   event: 'payment.captured',
@@ -25,6 +28,8 @@ beforeAll(() => {
     MONGODB_URI: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/test',
     CSRF_ENABLED: 'true',
     RAZORPAY_WEBHOOK_SECRET: SECRET,
+    RAZORPAY_KEY_ID: 'rzp_test_csrf',
+    RAZORPAY_KEY_SECRET: 'csrf-test-key-secret',
   };
   for (const [key, value] of Object.entries(env)) { saved[key] = process.env[key]; process.env[key] = value; }
   const { bootstrap } = require('../../src/infrastructure/bootstrap');

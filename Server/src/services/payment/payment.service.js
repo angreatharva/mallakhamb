@@ -1,6 +1,8 @@
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 const { ValidationError, AuthenticationError } = require('../../errors');
 const { noopMetrics } = require('../../infrastructure/prometheus/registry');
+const { fetchOrder } = require('./razorpay.gateway');
 const { completeTeamEntry, recordPayment } = require('./team-payment');
 
 class PaymentService {
@@ -113,6 +115,7 @@ class PaymentService {
     if (!registration) {
       // Not a team's order: perhaps the Super Admin adding one player.
       if (captured && await this.superAdminService?.completePlayerPayment(payment)) return { processed: true };
+      if (captured && await this.recordUnmatchedPayment(payment, orderId)) return { processed: true };
       this.logger.warn('No matching order found for webhook', { orderId, event, paymentId: payment.id });
       return { processed: false, message: 'No matching order found' };
     }
@@ -153,6 +156,40 @@ class PaymentService {
       problem: problem || null,
     });
     return { processed: true };
+  }
+
+  /**
+   * Money for a team order no entry holds any more: the coach withdrew while
+   * paying, and the saved orders went with the entry. The notes we wrote on the
+   * order still say whose it was, so it is recorded for an admin to refund.
+   *
+   * @returns {Promise<boolean>} false when the order is not for a team at a meet here
+   */
+  async recordUnmatchedPayment(payment, orderId) {
+    const { competitionId, coachId, teamId, recordedBy } = (await fetchOrder(this.config, orderId))?.notes || {};
+    if (![competitionId, coachId, teamId].every((id) => id && mongoose.isValidObjectId(id))) return false;
+    if (!await this.competitionRepository.findById(competitionId, { select: '_id' })) return false;
+
+    await recordPayment(this.transactionRepository, {
+      source: 'coach',
+      type: 'other',
+      competition: competitionId,
+      team: teamId,
+      coach: coachId,
+      ...(recordedBy && { recordedBy }),
+      amount: Number(payment.amount) / 100,
+      paymentStatus: 'completed',
+      description: 'Needs review: money received but the team is no longer entered',
+      metadata: {
+        razorpay_event: 'payment.captured',
+        razorpay_order_id: orderId,
+        razorpay_payment_id: payment.id,
+        reconciledAt: new Date(),
+        needsReview: true,
+      },
+    });
+    this.logger.error('Razorpay payment needs review: the team is no longer entered', { orderId, paymentId: payment.id, competitionId });
+    return true;
   }
 
   /**

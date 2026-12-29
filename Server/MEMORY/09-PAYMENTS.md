@@ -37,7 +37,8 @@ separate thing**: it exists only to handle the incoming Razorpay **webhook**
 | Export | Contract |
 |---|---|
 | `RAZORPAY_CURRENCY` | `'INR'` |
-| `SUCCESSFUL_PAYMENT_STATUSES` | `['captured','authorized']` — `authorized` counts because the money is held/will-capture |
+| `SUCCESSFUL_PAYMENT_STATUSES` | `['captured','authorized']` — the statuses worth going on with; `authorized` is captured first |
+| `ensureCaptured(config, payment)` | Captures an `authorized` payment (or finds Razorpay already did) before anything is marked paid; still not captured = refused, "do not pay again" |
 | `razorpayCredentials(config, msg)` | Pulls `razorpay.keyId`/`keySecret` from config, throws `ValidationError` if either missing |
 | `razorpayClient(config, msg)` | Lazily constructs the Razorpay SDK client |
 | `buildReceipt(teamId)` | `rcpt_<last8 of teamId>_<last8 of Date.now()>` — stays under Razorpay's 40-char receipt cap |
@@ -155,8 +156,11 @@ record of it.
    `paidEntries`, and `recordPayment` writes the Transaction. The coach's
    verify uses the same two functions, so either may come first.
    Money that cannot be used (team already submitted, or an amount the squad
-   does not owe) is recorded as a Transaction with `metadata.needsReview`
+   does not owe, or one withdrawn while paying: found through the Razorpay
+   order's own notes, `recordUnmatchedPayment`) is recorded as a Transaction with `metadata.needsReview`
    ("Needs Review" on the Transactions page) and the entry is left alone.
+   "Not submitted yet" is part of the write (`submitPaidRegistration`), so of
+   two payments landing together one pays and the other is for review.
    A failed payment goes through `markPaymentFailed`, which never touches a
    `completed` entry. Every stored amount is in rupees.
    An order that belongs to no entry may be the Super Admin adding one player:

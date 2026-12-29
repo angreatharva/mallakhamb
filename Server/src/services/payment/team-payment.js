@@ -40,7 +40,8 @@ const { paidAtFrom } = require('./razorpay.gateway');
  * @param {string} args.orderId
  * @param {Object} [args.fields] - extra registration fields to set
  * @returns {Promise<{playerCount: number, feeWindow: Object}>}
- * @throws {ValidationError} when the amount is not what the squad owes
+ * @throws {ValidationError} when the amount is not what the squad owes, or the
+ *   entry was withdrawn or submitted with another payment meanwhile
  */
 async function completeTeamEntry({ competitionRepository, logger }, { competition, registration, payment, orderId, fields = {} }) {
   const { players, paidEntries } = registration;
@@ -60,7 +61,7 @@ async function completeTeamEntry({ competitionRepository, logger }, { competitio
   }
 
   const now = new Date();
-  await competitionRepository.updateRegistrationFields(competition._id, registration.team, {
+  const saved = await competitionRepository.submitPaidRegistration(competition._id, registration.team, {
     isSubmitted: true,
     submittedAt: now,
     paymentStatus: 'completed',
@@ -74,6 +75,14 @@ async function completeTeamEntry({ competitionRepository, logger }, { competitio
     paidEntries: paidEntriesAfterPayment(players, paidEntries, competition, paidAt),
     ...fields,
   });
+  if (!saved) {
+    const latest = await competitionRepository.findById(competition._id);
+    const entry = latest?.registeredTeams.find((rt) => String(rt.team) === String(registration.team));
+    // The other caller may have applied this same payment: that is success.
+    if (!entry || entry.paymentId !== payment.id) {
+      throw new ValidationError(`Payment verification failed: the team ${entry ? 'was already submitted' : 'is no longer entered'}`);
+    }
+  }
 
   return { playerCount: unpaidPlayers(players, paidEntries).length, feeWindow };
 }

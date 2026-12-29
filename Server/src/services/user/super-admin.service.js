@@ -23,6 +23,7 @@ const {
   assertOrderIsFor,
   assertPaymentNotUsed,
   isPaymentSuccessful,
+  ensureCaptured,
   paidAtFrom,
 } = require('../payment/razorpay.gateway');
 const { recordPayment } = require('../payment/team-payment');
@@ -1026,6 +1027,7 @@ class SuperAdminService {
           { competitionRepository: this.competitionRepository, transactionRepository: this.transactionRepository },
           paymentPayload.razorpay_payment_id
         );
+        paymentDetails = await ensureCaptured(this.config, paymentDetails);
         const order = await PlayerPaymentOrder.findOne({ orderId: paymentPayload.razorpay_order_id }).lean();
         player = await this._addPaidPlayer(
           (order && this._orderDetails(order)) || playerData,
