@@ -559,8 +559,8 @@ const CoachDashboard = () => {
 
   /*
    * Fees paid → the squad is closed: Save Team, Add Player, Register Player
-   * and Scan Paper Form are off. Either signal counts: the checkout/discount paths set both, but
-   * the Razorpay webhook records `paymentStatus: 'completed'` on its own.
+   * and Scan Paper Form are off. Either signal counts: every payment path sets both, but the
+   * webhook used to record `paymentStatus: 'completed'` on its own.
    * Register Player locks too (owner, 2026-11-19): it used to stay open because
    * it makes an account, not a squad place, but a submitted team is final until
    * the admin reopens it.

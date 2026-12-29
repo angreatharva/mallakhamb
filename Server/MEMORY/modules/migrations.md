@@ -54,6 +54,10 @@ every other meet has those coach-chosen keys cleared so the engine owns them.
 Then the finals are computed. Deploy note: a release carrying a new migration
 goes to the ACTIVE OCI VM first.
 
+**019 — `paymentAmount` in rupees (2026-12-29).** Entries paid through the
+browser held paise; corrected only where the entry's own Transaction is exactly
+a hundredth of it. Safe to re-run.
+
 ## Since the last pass (2026-12-22, against `decb4c0`)
 
 - **Finals per gender + age group** (`6fcbeab`, migration 017), later reversed for Competition II by `80f2927`. What stays: `Competition.allAgesFinals` flags meets whose All-ages final had already started, and judge-seat unique keys now include `competitionTypes`.

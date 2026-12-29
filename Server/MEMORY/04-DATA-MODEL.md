@@ -87,7 +87,8 @@ validator; see `SuperAdminService.normalizeFeeWindow` in
 [03-DOMAIN-MODEL.md](03-DOMAIN-MODEL.md)): `team`, `coach`, `players[]`
 (`player`, `ageGroup`, `gender`, `apparatus` Mixed — three legacy shapes, see
 `utils/data/apparatus.util.js`), `isSubmitted`, `submittedAt`,
-`paymentStatus`/`paymentAmount`/`paymentGateway`/`paymentOrderId`/
+`paymentStatus`/`paymentAmount` (rupees)/`paymentGateway`/`paymentOrderId`/
+`paymentOrders[]` (`orderId`, `recordedBy` — every order created)/
 `paymentId`/`paymentSignature`/`paymentVerifiedAt`, `isActive`; `createdBy`
 ref Admin; `isDeleted` (the **only** model with soft delete —
 `BaseRepository`'s auto-filter is a no-op everywhere else); `ageGroups[]`
@@ -99,9 +100,7 @@ ref Admin; `isDeleted` (the **only** model with soft delete —
 **Indexes**: `{name,year,place}` unique · `{status,startDate}` ·
 `{isDeleted}` · `{year}` · `{admins}` · `{competitionTypes}` ·
 `{'ageGroups.gender','ageGroups.ageGroup'}` ·
-`{'registeredTeams.paymentOrderId'}` sparse, **not unique** (an abandoned
-checkout + retry leaves the old order id behind — unique would refuse the
-retry) · `{'startedAgeGroups.gender','startedAgeGroups.ageGroup',
+`{'registeredTeams.paymentOrders.orderId'}` sparse · `{'startedAgeGroups.gender','startedAgeGroups.ageGroup',
 'startedAgeGroups.competitionType'}` ·
 `{'registeredTeams.coach'}`/`{'registeredTeams.team'}`/
 `{'registeredTeams.players.player'}` (the last was previously unindexed and

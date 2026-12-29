@@ -266,6 +266,18 @@ const competitionSchema = new mongoose.Schema({
       type: String,
       trim: true,
     },
+    /*
+     * Every Razorpay order created for this entry, saved BEFORE the coach can
+     * pay, so the webhook can find the entry when the browser never comes back.
+     * A list because each click on Pay makes a new order and any of them may be
+     * the one paid; `paymentOrderId` is the one that was. `recordedBy` is the
+     * Admin at the walk-in desk.
+     */
+    paymentOrders: [{
+      _id: false,
+      orderId: { type: String, required: true },
+      recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin' }
+    }],
     paymentId: {
       type: String,
       trim: true,
@@ -390,14 +402,12 @@ competitionSchema.index({ 'ageGroups.gender': 1, 'ageGroups.ageGroup': 1 });
 
 /**
  * "Which registration placed this Razorpay order?" — the only lookup the payment
- * webhook performs (`CompetitionRepository.applyPaymentWebhookResult`).
+ * webhook performs (`PaymentService.applyWebhook`).
  *
  * Sparse because most registrations never reach checkout, so the field is unset
  * on the majority of the array entries and there is no point indexing those.
- * NOT unique: a coach who abandons a checkout and starts a new one leaves the
- * old order id behind, and a unique index would refuse the retry.
  */
-competitionSchema.index({ 'registeredTeams.paymentOrderId': 1 }, { sparse: true });
+competitionSchema.index({ 'registeredTeams.paymentOrders.orderId': 1 }, { sparse: true });
 competitionSchema.index({ 'startedAgeGroups.gender': 1, 'startedAgeGroups.ageGroup': 1, 'startedAgeGroups.competitionType': 1 });
 
 /**

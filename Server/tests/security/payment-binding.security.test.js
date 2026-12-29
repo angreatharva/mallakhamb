@@ -22,10 +22,18 @@ const mockRazorpayState = { payments: new Map(), orders: new Map() };
 
 jest.mock('razorpay', () => jest.fn().mockImplementation(() => ({
   payments: { fetch: async (id) => mockRazorpayState.payments.get(id) },
-  orders: { fetch: async (id) => mockRazorpayState.orders.get(id) },
+  orders: {
+    fetch: async (id) => mockRazorpayState.orders.get(id),
+    create: async ({ notes }) => {
+      const order = { id: `order_new${mockRazorpayState.orders.size}`, notes };
+      mockRazorpayState.orders.set(order.id, order);
+      return order;
+    },
+  },
 })));
 
 let coachService;
+let paymentService;
 
 const col = (name) => mongoose.connection.collection(name);
 const oid = () => new mongoose.Types.ObjectId();
@@ -38,7 +46,9 @@ beforeAll(() => {
   process.env.RAZORPAY_KEY_ID = 'rzp_test_binding';
   process.env.RAZORPAY_KEY_SECRET = KEY_SECRET;
   const { bootstrap } = require('../../src/infrastructure/bootstrap');
-  coachService = bootstrap().container.resolve('coachService');
+  const { container } = bootstrap();
+  coachService = container.resolve('coachService');
+  paymentService = container.resolve('paymentService');
 });
 
 afterAll(() => {
@@ -138,5 +148,92 @@ describe('verifyTeamPaymentAndSubmit binds a payment to its registration', () =>
     await expect(coachService.verifyTeamPaymentAndSubmit(ids.coach, ids.meetB, first))
       .rejects.toThrow(/already been used/);
     expect((await entryAt(ids.meetB)).isSubmitted).toBe(false);
+  });
+});
+
+describe('the browser and the webhook complete the same entry', () => {
+  /** Click Pay and pay: the order comes from our server, the money from Razorpay. */
+  async function pay(ids, options) {
+    const { order } = await coachService.createTeamPaymentOrder(ids.coach, ids.meetA, options);
+    return payment({
+      orderId: order.id, paymentId: `pay_${order.id}`, amount: order.amount * 100,
+      notes: mockRazorpayState.orders.get(order.id).notes,
+    });
+  }
+  const webhook = (payload) => {
+    const body = {
+      event: 'payment.captured',
+      payload: { payment: { entity: mockRazorpayState.payments.get(payload.razorpay_payment_id) } },
+    };
+    const raw = JSON.stringify(body);
+    // Whichever secret this environment verifies webhooks with.
+    const secret = paymentService.config.get('razorpay.webhookSecret') || paymentService.config.get('razorpay.keySecret');
+    return paymentService.reconcileWebhook(raw, crypto.createHmac('sha256', secret).update(raw).digest('hex'), body);
+  };
+  const transactions = () => col('transactions').find({}).toArray();
+
+  it('submits the team from the webhook alone when the browser never comes back', async () => {
+    const ids = await seed();
+    const admin = oid();
+    await webhook(await pay(ids, { recordedBy: admin }));
+
+    expect(await entryAt(ids.meetA)).toMatchObject({ isSubmitted: true, paymentStatus: 'completed', paymentAmount: 200 });
+    const [row, ...rest] = await transactions();
+    expect(rest).toHaveLength(0);
+    expect(row).toMatchObject({ amount: 200, paymentStatus: 'completed' });
+    expect(String(row.recordedBy)).toBe(String(admin));
+  });
+
+  it('tells the coach it succeeded when the webhook was first', async () => {
+    const ids = await seed();
+    const payload = await pay(ids);
+    await webhook(payload);
+
+    const result = await coachService.verifyTeamPaymentAndSubmit(ids.coach, ids.meetA, payload);
+    expect(result).toMatchObject({ submitted: true, alreadySubmitted: true });
+    expect(await transactions()).toHaveLength(1);
+  });
+
+  it('tells the coach it succeeded when the webhook lands while the browser is verifying', async () => {
+    const ids = await seed();
+    const payload = await pay(ids);
+    // The entry has been read as unpaid; the webhook completes it before the
+    // "already used" check.
+    const { get } = mockRazorpayState.payments;
+    let delivered = false;
+    mockRazorpayState.payments.get = function (id) {
+      const found = get.call(this, id);
+      if (delivered) return found;
+      delivered = true;
+      return webhook(payload).then(() => found);
+    };
+    try {
+      const result = await coachService.verifyTeamPaymentAndSubmit(ids.coach, ids.meetA, payload);
+      expect(result).toMatchObject({ submitted: true, alreadySubmitted: true });
+    } finally {
+      delete mockRazorpayState.payments.get;
+    }
+    expect(await transactions()).toHaveLength(1);
+  });
+
+  it('stores rupees from the browser, and the webhook after it changes nothing', async () => {
+    const ids = await seed();
+    const payload = await pay(ids);
+    await coachService.verifyTeamPaymentAndSubmit(ids.coach, ids.meetA, payload);
+    const before = await entryAt(ids.meetA);
+    expect(before.paymentAmount).toBe(200);
+
+    await webhook(payload);
+    expect(await entryAt(ids.meetA)).toEqual(before);
+    expect(await transactions()).toHaveLength(1);
+  });
+
+  it('refuses the old payment again after the team is reopened with a new player', async () => {
+    const ids = await seed();
+    const payload = await pay(ids);
+    await webhook(payload);
+    await col('competitions').updateOne({ _id: ids.meetA }, { $set: { 'registeredTeams.0.isSubmitted': false } });
+
+    await expect(coachService.verifyTeamPaymentAndSubmit(ids.coach, ids.meetA, payload)).rejects.toThrow(/already been used/);
   });
 });

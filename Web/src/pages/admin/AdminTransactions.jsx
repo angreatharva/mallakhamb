@@ -114,7 +114,11 @@ const AdminTransactions = () => {
   const formatAmount = (amount) => amount != null ? `₹${amount.toLocaleString()}` : '-';
   const formatDateTime = (value) => { try { return value ? new Date(value).toLocaleString() : '-'; } catch { return '-'; } };
 
-  const typeLabel = (t) => ({ team_submission: 'Team Submission', player_add: 'Player Added' }[t] || 'Other');
+  // Needs Review: money Razorpay took that could not be used for the entry
+  // (a second payment, or a wrong amount) — refund it or fix the entry.
+  const typeLabel = (tx) => (tx.metadata?.needsReview
+    ? 'Needs Review'
+    : { team_submission: 'Team Submission', player_add: 'Player Added' }[tx.type] || 'Other');
   const shownTransactions = transactions.filter((tx) => {
     const row = deriveTransactionRow(tx);
     return matchesSearch(txQuery, tx.team?.name, row.coachName, row.competitionLabel, row.razorpayOrderId, row.razorpayPaymentId);
@@ -226,7 +230,7 @@ const AdminTransactions = () => {
                       {[
                         ['Team', tx.team?.name || '-'],
                         ['Coach', row.coachName],
-                        ['Type', typeLabel(tx.type)],
+                        ['Type', typeLabel(tx)],
                         ['Source', sourceLabel(tx.source)],
                         ['Competition', row.competitionLabel],
                       ].map(([label, value]) => (
@@ -283,7 +287,7 @@ const AdminTransactions = () => {
                     return (
                       <tr className="border-b border-line" key={tx._id}>
                         <td className="px-4 py-3 whitespace-nowrap text-ink/60">{formatDateTime(tx.createdAt)}</td>
-                        <td className="px-4 py-3 whitespace-nowrap text-ink/80">{typeLabel(tx.type)}</td>
+                        <td className="px-4 py-3 whitespace-nowrap text-ink/80">{typeLabel(tx)}</td>
                         <td className="px-4 py-3 whitespace-nowrap text-ink/80">{sourceLabel(tx.source)}</td>
                         <td className="px-4 py-3 whitespace-nowrap text-ink/60">{competitionLabel}</td>
                         <td className="px-4 py-3 whitespace-nowrap text-ink/80">{tx.team?.name || '-'}</td>

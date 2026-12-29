@@ -202,7 +202,8 @@ async function assertPaymentNotUsed({ competitionRepository, transactionReposito
   const id = String(paymentId);
   const [onRegistration, onTransaction] = await Promise.all([
     competitionRepository?.findOne?.({ 'registeredTeams.paymentId': id }, { select: '_id' }),
-    transactionRepository?.findOne?.({ 'metadata.razorpay_payment_id': id }, { select: '_id' }),
+    // A 'failed' row paid for nothing: Razorpay can still capture that payment.
+    transactionRepository?.findOne?.({ 'metadata.razorpay_payment_id': id, paymentStatus: 'completed' }, { select: '_id' }),
   ]);
   if (onRegistration || onTransaction) {
     throw new ValidationError('Payment verification failed: this payment has already been used');

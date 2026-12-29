@@ -39,7 +39,6 @@ const {
   calculateTeamPaymentAmount,
   unpaidPlayers,
   paidEntriesAfterPayment,
-  resolveFeeWindow,
   assertPaymentWindowOpen,
   applyDiscountCode,
   assertDiscountCodeValid,
@@ -55,8 +54,8 @@ const {
   assertOrderIsFor,
   assertPaymentNotUsed,
   isPaymentSuccessful,
-  paidAtFrom,
 } = require('../payment/razorpay.gateway');
+const { completeTeamEntry, recordPayment } = require('../payment/team-payment');
 
 class CoachService extends UserService {
   /**
@@ -1169,6 +1168,14 @@ class CoachService extends UserService {
         }
       });
 
+      // Before the coach can pay: this is how the webhook finds the entry if the
+      // browser never comes back. Unsaved, the order must not be paid.
+      const saved = await this.competitionRepository.addPaymentOrder(competitionId, registeredTeam.team, {
+        orderId: razorpayOrder.id,
+        ...(recordedBy && { recordedBy }),
+      });
+      if (!saved) throw new NotFoundError('Team not registered for this competition');
+
       this.logger?.info?.('Razorpay order created successfully', {
         coachId,
         competitionId,
@@ -1247,16 +1254,17 @@ class CoachService extends UserService {
       }
 
       // Check if already submitted
+      const alreadySubmitted = {
+        coachId,
+        competitionId,
+        verified: true,
+        submitted: true,
+        alreadySubmitted: true,
+        payment: payload,
+      };
       if (registeredTeam.isSubmitted) {
         this.logger?.warn?.('Team already submitted', { coachId, competitionId });
-        return {
-          coachId,
-          competitionId,
-          verified: true,
-          submitted: true,
-          alreadySubmitted: true,
-          payment: payload || {},
-        };
+        return alreadySubmitted;
       }
 
       // CRITICAL: Verify Razorpay payment signature server-side. The HMAC and
@@ -1300,26 +1308,24 @@ class CoachService extends UserService {
         });
         
         // Create failed transaction record
-        if (this.transactionRepository) {
-          await this.transactionRepository.create([{
-            source: 'coach',
-            type: 'team_submission',
-            amount: paymentDetails.amount / 100,
-            competition: competitionId,
-            team: registeredTeam.team,
-            coach: coachId,
-            paymentStatus: 'failed',
-            description: `Payment failed for team submission`,
-            metadata: {
-              razorpay_order_id: payload.razorpay_order_id,
-              razorpay_payment_id: payload.razorpay_payment_id,
-              razorpay_status: paymentDetails.status,
-              error_code: paymentDetails.error_code,
-              error_description: paymentDetails.error_description,
-              failedAt: new Date()
-            }
-          }]);
-        }
+        await recordPayment(this.transactionRepository, {
+          source: 'coach',
+          type: 'team_submission',
+          amount: paymentDetails.amount / 100,
+          competition: competitionId,
+          team: registeredTeam.team,
+          coach: coachId,
+          paymentStatus: 'failed',
+          description: `Payment failed for team submission`,
+          metadata: {
+            razorpay_order_id: payload.razorpay_order_id,
+            razorpay_payment_id: payload.razorpay_payment_id,
+            razorpay_status: paymentDetails.status,
+            error_code: paymentDetails.error_code,
+            error_description: paymentDetails.error_description,
+            failedAt: new Date()
+          }
+        });
 
         throw new ValidationError(`Payment ${paymentDetails.status}. Please try again or contact support.`);
       }
@@ -1340,10 +1346,18 @@ class CoachService extends UserService {
         competitionId,
         coachId,
       });
-      await assertPaymentNotUsed(
-        { competitionRepository: this.competitionRepository, transactionRepository: this.transactionRepository },
-        payload.razorpay_payment_id
-      );
+      try {
+        await assertPaymentNotUsed(
+          { competitionRepository: this.competitionRepository, transactionRepository: this.transactionRepository },
+          payload.razorpay_payment_id
+        );
+      } catch (error) {
+        // The webhook may have completed this very entry since it was read above.
+        const latest = await this.competitionRepository.findById(competitionId);
+        const entry = latest?.registeredTeams.find((rt) => rt.coach?.toString() === coachId.toString());
+        if (entry?.isSubmitted && entry.paymentId === payload.razorpay_payment_id) return alreadySubmitted;
+        throw error;
+      }
 
       // Get team details for transaction record
       const team = await this.teamRepository.findById(registeredTeam.team);
@@ -1351,131 +1365,46 @@ class CoachService extends UserService {
         throw new NotFoundError('Team not found');
       }
 
-      /*
-       * Recompute the price against the moment the coach ACTUALLY PAID.
-       *
-       * `created_at` comes off the payment we just fetched from Razorpay, so it
-       * is theirs, not the client's, and it is the instant the late-fee rule in
-       * the brief is written about. Using `new Date()` here instead would price
-       * the payment by when the callback happened to be handled, which on a slow
-       * retry is a different day.
-       *
-       * The one case this cannot rescue: a checkout that STARTS minutes before
-       * the deadline and completes after it. The order was quoted at the regular
-       * price, the payment is priced as late, and the amounts disagree — the
-       * coach is told the amount mismatched and pays again at the late price.
-       * Rare (the two instants are usually seconds apart) and recoverable, which
-       * is why it is not worth pinning a quote to the registration for.
-       */
-      const paidAt = paidAtFrom(paymentDetails);
-
-      // Calculate expected amount using centralized config with competition-specific player fee
-      // Use registeredTeam.players (players registered for this competition)
-      // NOT team.players (all players in the team)
-      const playerCount = unpaidPlayers(registeredTeam.players, registeredTeam.paidEntries).length;
-      const feeWindow = resolveFeeWindow(competition, paidAt);
-      const expectedAmount = calculateTeamPaymentAmount(registeredTeam.players, competition, paidAt, registeredTeam.paidEntries) * 100; // Convert to paise
-
-      // Verify payment amount
-      if (paymentDetails.amount !== expectedAmount) {
-        this.logger?.error?.('Payment amount mismatch', {
-          expected: expectedAmount,
-          received: paymentDetails.amount,
-          paymentId: payload.razorpay_payment_id,
-          feePhase: feeWindow.phase,
-          lateFeePerPlayer: feeWindow.lateFeePerPlayer
-        });
-        throw new ValidationError('Payment verification failed: Amount mismatch');
-      }
-
-      /*
-       * All verifications passed — mark the registration submitted and paid.
-       *
-       * Addressed by TEAM. This write used to be built from a positional index
-       * taken off the document read at the top of this method, and a coach
-       * withdrawing in the meantime shifted it onto somebody else's
-       * registration — marking a team submitted and paid against another
-       * coach's money, with nothing to report it. See
-       * CompetitionRepository.updateRegistrationFields.
-       */
-      await this.competitionRepository.updateRegistrationFields(
-        competitionId,
-        registeredTeam.team,
+      const { playerCount, feeWindow } = await completeTeamEntry(
+        { competitionRepository: this.competitionRepository, logger: this.logger },
         {
-          isSubmitted: true,
-          submittedAt: new Date(),
-          paymentStatus: 'completed',
-          paymentId: payload.razorpay_payment_id,
-          paymentOrderId: payload.razorpay_order_id,
-          paymentSignature: payload.razorpay_signature,
-          paymentVerifiedAt: new Date(),
-          paymentAmount: paymentDetails.amount,
-          paymentMethod: paymentDetails.method,
-          // Every player this payment covered is paid for: if the Super Admin
-          // reopens the team, they are not charged again (owner, 2026-11-17).
-          paidEntries: paidEntriesAfterPayment(registeredTeam.players, registeredTeam.paidEntries, competition, paidAt),
+          competition,
+          registration: registeredTeam,
+          payment: paymentDetails,
+          orderId: payload.razorpay_order_id,
+          fields: {
+            paymentSignature: payload.razorpay_signature,
+            paymentMethod: paymentDetails.method,
+          },
         }
       );
 
-      // Create Transaction record
-      if (this.transactionRepository) {
-        const transactionData = {
-          source: 'coach',
-          type: 'team_submission',
-          amount: paymentDetails.amount / 100, // Convert paise to rupees
-          competition: competitionId,
-          team: registeredTeam.team,
-          coach: coachId,
-          ...(recordedBy && { recordedBy }),
-          paymentStatus: 'completed',
-          description: recordedBy
-            ? `Team ${team.name} submitted at the walk-in desk`
-            : `Team ${team.name} submitted by coach for competition`,
-          metadata: {
-            razorpay_order_id: payload.razorpay_order_id,
-            razorpay_payment_id: payload.razorpay_payment_id,
-            razorpay_signature: payload.razorpay_signature,
-            razorpay_status: paymentDetails.status,
-            payment_method: paymentDetails.method,
-            playerCount: playerCount,
-            feePhase: feeWindow.phase,
-            lateFeePerPlayer: feeWindow.lateFeePerPlayer,
-            lateFeeTotal: feeWindow.lateFeePerPlayer * playerCount,
-            submittedAt: new Date(),
-            verified: true
-          }
-        };
-
-        try {
-          await this.transactionRepository.create([transactionData]);
-        } catch (error) {
-          /*
-           * The webhook got here first and recorded this payment (the unique
-           * index on metadata.razorpay_payment_id). The registration is already
-           * marked paid above, so answering an error now would tell a coach
-           * whose money has moved that it failed. Keep the webhook's row; only
-           * add who took the payment, which the webhook cannot know.
-           */
-          if (error?.code !== 11000) throw error;
-          if (recordedBy) {
-            await this.transactionRepository.updateMany(
-              { 'metadata.razorpay_payment_id': payload.razorpay_payment_id },
-              { recordedBy }
-            );
-          }
-          this.logger?.info?.('Payment already recorded by the webhook', {
-            paymentId: payload.razorpay_payment_id,
-          });
+      await recordPayment(this.transactionRepository, {
+        source: 'coach',
+        type: 'team_submission',
+        amount: paymentDetails.amount / 100, // Convert paise to rupees
+        competition: competitionId,
+        team: registeredTeam.team,
+        coach: coachId,
+        ...(recordedBy && { recordedBy }),
+        paymentStatus: 'completed',
+        description: recordedBy
+          ? `Team ${team.name} submitted at the walk-in desk`
+          : `Team ${team.name} submitted by coach for competition`,
+        metadata: {
+          razorpay_order_id: payload.razorpay_order_id,
+          razorpay_payment_id: payload.razorpay_payment_id,
+          razorpay_signature: payload.razorpay_signature,
+          razorpay_status: paymentDetails.status,
+          payment_method: paymentDetails.method,
+          playerCount: playerCount,
+          feePhase: feeWindow.phase,
+          lateFeePerPlayer: feeWindow.lateFeePerPlayer,
+          lateFeeTotal: feeWindow.lateFeePerPlayer * playerCount,
+          submittedAt: new Date(),
+          verified: true
         }
-
-        this.logger?.info?.('Transaction record created', {
-          coachId,
-          competitionId,
-          teamId: registeredTeam.team,
-          amount: paymentDetails.amount / 100,
-          paymentId: payload.razorpay_payment_id
-        });
-      }
+      });
 
       this.logger?.info?.('Team submitted successfully with verified payment', { 
         coachId, 

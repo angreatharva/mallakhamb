@@ -492,58 +492,55 @@ class CompetitionRepository extends BaseRepository {
   }
 
   /**
-   * Apply a Razorpay webhook result to the registration that placed the order.
+   * Remember a Razorpay order on the registration it was created for.
    *
-   * Replaces a read-modify-`save()` loop that could not work: the caller held
-   * `findActive()` results, which come through BaseRepository and are `.lean()`,
-   * so `competition.save()` was a TypeError and every webhook answered 500. It
-   * also loaded EVERY active competition and scanned `registeredTeams` in
-   * JavaScript to find one order id.
-   *
-   * `arrayFilters` targets the single registration without rewriting the whole
-   * array — the same reason `addPlayerToRegistration` above uses it. A webhook
-   * arrives while coaches are still editing squads on the same document, and a
-   * whole-array write would discard their concurrent changes.
-   *
-   * Returns the identifiers the caller needs to record a Transaction, or null
-   * when no registration holds that order id.
-   *
-   * @param {string} orderId - Razorpay order id (`registeredTeams[].paymentOrderId`)
-   * @param {Object} fields - registration fields to set, unprefixed
-   * @returns {Promise<{competitionId: *, team: *, coach: *, paymentStatus: string}|null>}
+   * @param {string} competitionId
+   * @param {string} teamId
+   * @param {{orderId: string, recordedBy?: string}} order
+   * @returns {Promise<boolean>} false when no matching registration was found
    */
-  async applyPaymentWebhookResult(orderId, fields) {
+  async addPaymentOrder(competitionId, teamId, order) {
     try {
-      if (!orderId) return null;
-
-      const $set = prefixRegistrationFields(fields);
-
-      const updated = await this.model.findOneAndUpdate(
-        { 'registeredTeams.paymentOrderId': orderId, isDeleted: { $ne: true } },
-        { $set },
-        {
-          arrayFilters: [{ 'registration.paymentOrderId': orderId }],
-          new: true,
-          projection: { _id: 1, registeredTeams: 1 },
-        }
-      ).lean();
-
-      if (!updated) return null;
-
-      const registration = (updated.registeredTeams || []).find(
-        (rt) => rt.paymentOrderId === orderId
+      const result = await this.model.updateOne(
+        registrationFilter(competitionId, teamId),
+        { $push: prefixRegistrationFields({ paymentOrders: order }) },
+        { arrayFilters: [{ 'registration.team': convertToObjectId(teamId) }] }
       );
-      if (!registration) return null;
-
-      return {
-        competitionId: updated._id,
-        team: registration.team,
-        coach: registration.coach,
-        paymentStatus: registration.paymentStatus,
-      };
+      return result.matchedCount > 0;
     } catch (error) {
-      this.logger.error('CompetitionRepository.applyPaymentWebhookResult error', {
-        orderId,
+      this.logger.error('CompetitionRepository.addPaymentOrder error', {
+        competitionId,
+        teamId,
+        error: error.message,
+      });
+      throw error;
+    }
+  }
+
+  /**
+   * Mark a registration's payment failed, unless it is already paid: Razorpay
+   * can deliver the failure of a first attempt after the second succeeded. The
+   * condition is part of the write, so a payment landing meanwhile still wins.
+   *
+   * @param {string} competitionId
+   * @param {string} teamId
+   */
+  async markPaymentFailed(competitionId, teamId) {
+    try {
+      await this.model.updateOne(
+        registrationFilter(competitionId, teamId),
+        { $set: prefixRegistrationFields({ paymentStatus: 'failed' }) },
+        {
+          arrayFilters: [{
+            'registration.team': convertToObjectId(teamId),
+            'registration.paymentStatus': { $ne: 'completed' },
+          }],
+        }
+      );
+    } catch (error) {
+      this.logger.error('CompetitionRepository.markPaymentFailed error', {
+        competitionId,
+        teamId,
         error: error.message,
       });
       throw error;

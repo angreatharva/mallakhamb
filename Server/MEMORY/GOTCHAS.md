@@ -116,7 +116,7 @@ auto-join and explicit join/leave). Full suite green: 57 suites / 720 tests.
 
 ## Live defects / correctness risks (not dead code, but wrong or fragile)
 
-- **`RegistrationService.updateRegistrationStatus` and the webhook's `applyPaymentWebhookResult` are two independent code paths that can both set `paymentStatus`** — know both exist before assuming there's one writer.
+- **`RegistrationService.updateRegistrationStatus` and the Razorpay path (`team-payment.js`, `markPaymentFailed`) are two independent code paths that can both set `paymentStatus`** — know both exist before assuming there's one writer.
 - **`AuditLog.adminId` has no `ref`** in the schema, yet `AuditLogRepository.getAuditLogs` calls `.populate('adminId', 'name email username role')` on it. ⚠️ UNVERIFIED whether this silently no-ops at runtime or throws — check before relying on populated audit-log reads.
 - **`CompetitionRepository.addTeam` and `.updateRegistration` still use read-modify-`.save()`** against the `registeredTeams` embedded array, the exact pattern the rest of the file (`removeTeam`, `updateRegistrationFields`, `updatePlayerInRegistration`, etc.) was rewritten with `arrayFilters`/atomic ops specifically to avoid — a `.save()` after reassigning the array marks the *whole path* dirty and can discard concurrent edits made by another coach since the document was read. Not confirmed fixed; flagged for a future pass.
 - **`SuperAdminService.getSuperAdminDashboard`'s "all competitions" branch** loops per-competition with sequential player queries — a potential N+1 at scale, not optimized the way `getAllTeams`/`getSubmittedTeams` were.
@@ -220,7 +220,7 @@ auto-join and explicit join/leave). Full suite green: 57 suites / 720 tests.
 - **Panel size** comes from the seats (`seated-panel.util`). The guess from
   the marks is only a fallback for when the seats cannot be read.
 - **`paymentStatus: 'completed'` without `isSubmitted`** is a real state
-  (written by the webhook). Check both when deciding whether a squad is
+  (a reopened team; before 2026-12-29 also the webhook). Check both when deciding whether a squad is
   locked.
 - **`Club`** is still in the `JudgeAccount` level enum, but the validator
   refuses it on new writes.

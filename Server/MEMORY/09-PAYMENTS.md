@@ -108,7 +108,7 @@ touch Razorpay or fee calculation directly**; only reads/writes
 | `registerTeam(competitionId, teamId, coachId)` | Validates competition `status==='upcoming'`, team active+owned, not already registered → `competitionRepository.addTeam()` |
 | `unregisterTeam(...)` | Blocks if `paymentStatus==='completed'` (must contact admin for a refund) |
 | `addPlayerToRegistration`/`removePlayerFromRegistration` | Blocked once `registration.isSubmitted`; writes via targeted repository methods, then **re-reads the competition fresh** since the local copy predates the write |
-| `updateRegistrationStatus(competitionId, teamId, updates)` | Generic status patch — validates `paymentStatus` against `['pending','completed','failed']`, stamps `submittedAt`/`paymentVerifiedAt`. **A second, independent code path that can set `paymentStatus`**, distinct from the webhook's own `applyPaymentWebhookResult` (see below) — know both exist before assuming payment state has one writer. |
+| `updateRegistrationStatus(competitionId, teamId, updates)` | Generic status patch — validates `paymentStatus` against `['pending','completed','failed']`, stamps `submittedAt`/`paymentVerifiedAt`. **A second, independent code path that can set `paymentStatus`**, distinct from the webhook's (see below) — know both exist before assuming payment state has one writer. |
 | `getTeamRegistration` / `getCompetitionRegistrations` | Populated reads; the list variant paginates **in memory** after filtering (filters — isSubmitted/paymentStatus/isActive — already run in JS, so DB-side skip/limit would count the wrong set), capped at `limit=200` |
 
 ## The webhook — `POST /api/webhooks/razorpay`
@@ -145,18 +145,21 @@ record of it.
    `mallakhamb_payment_webhooks_total{event,outcome}` — `processed` /
    `ignored` / `rejected_signature` / `error` (see
    [11-OBSERVABILITY.md](11-OBSERVABILITY.md)).
-4. Amounts are converted Razorpay-paise → rupees, then
-   `competitionRepository.applyPaymentWebhookResult(orderId, fields)` — an
-   **atomic, `arrayFilters`-targeted update** (never a load-then-`.save()` on
-   the whole competition), matching the repository's general rule for writes
-   into `registeredTeams[]` (see
-   [03-DOMAIN-MODEL.md](03-DOMAIN-MODEL.md#cross-cutting-invariants-worth-knowing-before-you-touch-any-of-this)
-   / [04-DATA-MODEL.md](04-DATA-MODEL.md)).
-5. A `Transaction` document is written best-effort
-   (`transactionRepository.create`) — **if this write fails, the error is
-   swallowed and logged, never re-thrown**, specifically so Razorpay isn't
-   provoked into redelivering an event whose registration-side update already
-   succeeded.
+4. The entry is found through `registeredTeams[].paymentOrders[].orderId`:
+   `createTeamPaymentOrder` saves **every** order there before the coach can
+   pay (each click on Pay makes a new one, and any may be the one paid).
+   A captured payment then **completes the entry**: `team-payment.js`
+   `completeTeamEntry` checks the amount and writes paid + submitted +
+   `paidEntries`, and `recordPayment` writes the Transaction. The coach's
+   verify uses the same two functions, so either may come first.
+   Money that cannot be used (team already submitted, or an amount the squad
+   does not owe) is recorded as a Transaction with `metadata.needsReview`
+   ("Needs Review" on the Transactions page) and the entry is left alone.
+   A failed payment goes through `markPaymentFailed`, which never touches a
+   `completed` entry. Every stored amount is in rupees.
+5. Database errors are **thrown** (5xx), so Razorpay redelivers; every step is
+   safe to repeat. A redelivery is recognised by payment id, not by
+   `isSubmitted`, so it never re-submits a team reopened since.
 6. Controller maps the result to a `200` in every non-throw case (`'Webhook
    event ignored'`, `'No matching order found'`, or the generic success
    message) — only a signature failure (`AuthenticationError`) reaches the
@@ -164,12 +167,9 @@ record of it.
 
 ### Webhook idempotency on the `Transaction` side — fixed 2026-09-23
 
-The registration write (`applyPaymentWebhookResult`) is a `$set` and so is
-naturally idempotent under retry — setting the same fields to the same values
-twice is harmless. **The `Transaction` write was not protected at all**
-until this fix: `reconcileWebhook` has no event-ID/delivery-ID tracking of
-its own, so a redelivered webhook for an already-processed payment used to
-insert a second, duplicate `Transaction` document.
+`reconcileWebhook` has no event-ID/delivery-ID tracking of its own, so a
+redelivered webhook for an already-processed payment used to insert a second,
+duplicate `Transaction` document.
 
 Fixed via a unique+sparse index on `metadata.razorpay_payment_id`
 (migration `011_transaction_webhook_idempotency.js` — sparse because only
@@ -180,9 +180,8 @@ and must not collide with each other or with a missing value). Migration
 for Score, and — unlike 003 — is allowed to clean them up automatically
 (behind `ALLOW_LOSSY_TRANSACTION_DEDUP=true`) because two Transaction rows
 sharing a `razorpay_payment_id` are provably the same event recorded twice,
-not divergent data. `PaymentService.reconcileWebhook` now catches Mongo code
-`11000` on the Transaction `create()` and logs it as "already recorded"
-rather than a failure. Regression test:
+not divergent data. `recordPayment` treats Mongo code `11000` on the
+Transaction `create()` as "already recorded" rather than a failure. Regression test:
 `tests/integration/payment-webhook-reconcile.test.js` ("a redelivered
 webhook for the same payment does not create a second Transaction").
 
@@ -193,10 +192,10 @@ methods, with an extra `{ recordedBy }` option: `createTeamPaymentOrder`
 (adds `recordedBy` + `channel: 'walk-in-desk'` to the order notes),
 `verifyTeamPaymentAndSubmit` and `redeemDiscountAndSubmit` (write
 `Transaction.recordedBy` = the Admin; `source` stays `coach`). Because the
-desk's verify can lose the race to the webhook, `verifyTeamPaymentAndSubmit`
-now **catches `11000`** on the Transaction insert: the registration is already
-marked paid, so it keeps the webhook's row and only adds `recordedBy` to it,
-instead of telling a coach whose money moved that payment failed. This holds
+desk's verify can lose the race to the webhook, `recordedBy` is saved with the
+order (`paymentOrders[].recordedBy`) and the webhook writes it too; verify then
+answers `alreadySubmitted` instead of telling a coach whose money moved that
+payment failed. This holds
 for the coach's own checkout too. See [modules/walk-in-desk.md](modules/walk-in-desk.md).
 
 ## Discount code (100%-off registration bypass)
@@ -266,8 +265,8 @@ its job.
 - **Manual ledger lines.** The owner can record money paid or refunded
   outside the app (refunds are negative). This never calls Razorpay. See
   [modules/superadmin-corrections.md](modules/superadmin-corrections.md).
-- The Razorpay webhook records `paymentStatus: 'completed'` without setting
-  `isSubmitted`. The coach dashboard now locks its squad buttons on either
+- The Razorpay webhook sets `paymentStatus: 'completed'` and `isSubmitted`
+  together (since 2026-12-29). The coach dashboard now locks its squad buttons on either
   signal (`188ceb6f`), and the paper form returns 409 after submission.
 
 ## Since the last pass (2026-12-22, against `decb4c0`)

@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { ValidationError, AuthenticationError } = require('../../errors');
 const { noopMetrics } = require('../../infrastructure/prometheus/registry');
+const { completeTeamEntry, recordPayment } = require('./team-payment');
 
 class PaymentService {
   constructor(config, logger, transactionRepository = null, competitionRepository = null, metrics = noopMetrics) {
@@ -57,7 +58,7 @@ class PaymentService {
   /**
    * Apply a Razorpay webhook, counting every delivery by outcome for
    * mallakhamb_payment_webhooks_total:
-   *   processed          — a registration was updated
+   *   processed          — the payment was applied to its registration, or was already
    *   ignored            — a valid delivery with nothing to apply (unhandled
    *                        event, or no matching order)
    *   rejected_signature — missing or wrong signature
@@ -102,118 +103,83 @@ class PaymentService {
       return { processed: false, message: 'No matching order found' };
     }
 
-    const paymentEntity = payload?.payload?.payment?.entity || {};
+    const payment = payload.payload.payment.entity;
+    const competition = await this.competitionRepository.findOne({ 'registeredTeams.paymentOrders.orderId': orderId });
+    const ofOrder = (rt) => rt.paymentOrders?.find((o) => o.orderId === orderId);
+    const registration = competition?.registeredTeams.find(ofOrder);
 
-    /*
-     * Razorpay reports `amount` in PAISE. The registration's `paymentAmount`
-     * and the Transaction's `amount` are both recorded in RUPEES everywhere
-     * else — coach.service divides by 100 on the verify-and-submit path — so
-     * this converts rather than storing a figure a hundred times too large
-     * next to correct ones.
-     */
-    const amountInRupees = Number.isFinite(Number(paymentEntity.amount))
-      ? Number(paymentEntity.amount) / 100
-      : undefined;
-
-    const paymentStatus = event === 'payment.captured' ? 'completed' : 'failed';
-
-    const registrationFields = paymentStatus === 'completed'
-      ? {
-        paymentStatus,
-        paymentGateway: 'razorpay',
-        paymentId: paymentEntity.id,
-        paymentVerifiedAt: new Date(),
-        ...(amountInRupees !== undefined && { paymentAmount: amountInRupees }),
-      }
-      : { paymentStatus };
-
-    /*
-     * One atomic update, targeted by order id.
-     *
-     * This used to load every active competition, scan `registeredTeams` in
-     * JavaScript, mutate the match and call `competition.save()` — on a `.lean()`
-     * object, so it was a TypeError and this endpoint answered 500 to every
-     * webhook Razorpay ever sent. See the repository method for the rest.
-     */
-    const match = await this.competitionRepository.applyPaymentWebhookResult(
-      orderId,
-      registrationFields
-    );
-
-    if (!match) {
-      this.logger.info('No matching order found for webhook', { orderId, event });
+    if (!registration) {
+      this.logger.warn('No matching order found for webhook', { orderId, event, paymentId: payment.id });
       return { processed: false, message: 'No matching order found' };
     }
 
-    /*
-     * The Transaction record.
-     *
-     * Previously `{ source: 'razorpay', type: payload.event, rawPayload }` —
-     * `source` is an enum of ['coach','superadmin'], `type` an enum of
-     * ['team_submission','player_add','other'], `competition` is required and
-     * `rawPayload` is not a path on the schema. Every field was wrong, so even
-     * with the save() bug fixed this would have thrown a ValidationError.
-     *
-     * A webhook reconciles a coach's team-submission payment, which is what the
-     * enums already have names for; the raw event goes in `metadata`, which is
-     * the schema's open field.
-     */
-    if (this.transactionRepository) {
-      try {
-        await this.transactionRepository.create({
-          source: 'coach',
-          type: 'team_submission',
-          competition: match.competitionId,
-          team: match.team,
-          coach: match.coach,
-          amount: amountInRupees,
-          paymentStatus,
-          description: `Razorpay ${event} reconciled from webhook`,
-          metadata: {
-            razorpay_event: event,
-            razorpay_order_id: orderId,
-            razorpay_payment_id: paymentEntity.id,
-            reconciledAt: new Date(),
-          },
-        });
-      } catch (error) {
-        /*
-         * Razorpay redelivers a webhook until it gets a 200, and this handler
-         * has no delivery-id tracking of its own — the registration write
-         * above is a `$set` and idempotent by nature, but without the unique
-         * index on `metadata.razorpay_payment_id` (Transaction.js) a retry
-         * would insert a second row for the same payment. Code 11000 here
-         * means exactly that: this payment was already recorded, so treat it
-         * as success rather than a failure.
-         */
-        if (error.code === 11000) {
-          this.logger.info('Webhook transaction already recorded, skipping duplicate', {
-            orderId,
-            event,
-            paymentId: paymentEntity.id,
-          });
-        } else {
-          /*
-           * Any other failure: the registration is already updated, and that
-           * is the part that matters. Throwing here would answer 5xx and make
-           * Razorpay redeliver an event that has in fact been applied.
-           */
-          this.logger.error('Failed to record webhook transaction', {
-            orderId,
-            event,
-            error: error.message,
-          });
-        }
-      }
-    }
+    const captured = event === 'payment.captured';
+    // Any failure below is thrown: Razorpay redelivers until it gets a 200, and
+    // every step is safe to repeat.
+    const problem = captured
+      ? await this.applyCapturedPayment(competition, registration, payment, orderId)
+      : await this.competitionRepository.markPaymentFailed(competition._id, registration.team);
 
-    this.logger.info('Razorpay webhook reconciled', {
+    const { recordedBy } = ofOrder(registration);
+    await recordPayment(this.transactionRepository, {
+      source: 'coach',
+      type: problem ? 'other' : 'team_submission',
+      competition: competition._id,
+      team: registration.team,
+      coach: registration.coach,
+      ...(recordedBy && { recordedBy }),
+      amount: Number(payment.amount) / 100, // Razorpay reports paise; we store rupees
+      paymentStatus: captured ? 'completed' : 'failed',
+      description: problem
+        ? `Needs review: money received but not used for the entry — ${problem}`
+        : `Razorpay ${event} reconciled from webhook`,
+      metadata: {
+        razorpay_event: event,
+        razorpay_order_id: orderId,
+        razorpay_payment_id: payment.id,
+        reconciledAt: new Date(),
+        ...(problem && { needsReview: true }),
+      },
+    });
+
+    this.logger[problem ? 'error' : 'info']('Razorpay webhook reconciled', {
       event,
       orderId,
-      competitionId: String(match.competitionId),
-      paymentStatus,
+      paymentId: payment.id,
+      competitionId: String(competition._id),
+      problem: problem || null,
     });
     return { processed: true };
+  }
+
+  /**
+   * Submit the team this payment is for, as the coach's browser would have.
+   *
+   * @returns {Promise<string|undefined>} why the money could not be used for the
+   *   entry (a second payment, or an amount the squad does not owe), so it is
+   *   recorded for an admin to refund or fix; undefined when all is well
+   */
+  async applyCapturedPayment(competition, registration, payment, orderId) {
+    // Already applied. Checked by payment, not by `isSubmitted`: a redelivery
+    // must not submit again a team the Super Admin has since reopened.
+    if (registration.paymentId === payment.id) return undefined;
+    const recorded = await this.transactionRepository?.findOne(
+      { 'metadata.razorpay_payment_id': payment.id, paymentStatus: 'completed' },
+      { select: '_id' }
+    );
+    if (recorded) return undefined;
+
+    if (registration.isSubmitted) return 'the team was already submitted';
+    try {
+      await completeTeamEntry(
+        { competitionRepository: this.competitionRepository, logger: this.logger },
+        { competition, registration, payment, orderId }
+      );
+      return undefined;
+    } catch (error) {
+      if (error instanceof ValidationError) return error.message;
+      throw error;
+    }
   }
 }
 

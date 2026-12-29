@@ -20,6 +20,7 @@
  */
 
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 
 const PaymentService = require('../../src/services/payment/payment.service');
 const CompetitionRepository = require('../../src/repositories/competition.repository');
@@ -88,10 +89,13 @@ beforeEach(async () => {
     registeredTeams: [{
       team: team._id,
       coach: coach._id,
-      players: [],
+      // Five athletes at 500 each: the 250000 paise the events below carry.
+      players: Array.from({ length: 5 }, () => ({
+        player: new mongoose.Types.ObjectId(), ageGroup: 'Under14', gender: 'Male',
+      })),
       isSubmitted: false,
       paymentStatus: 'pending',
-      paymentOrderId: ORDER_ID,
+      paymentOrders: [{ orderId: ORDER_ID }],
     }],
   });
   competitionId = competition._id;
@@ -102,6 +106,8 @@ const deliver = (payload) => {
   const raw = JSON.stringify(payload);
   return paymentService.reconcileWebhook(raw, sign(raw), payload);
 };
+
+const registration = async () => (await Competition.findById(competitionId).lean()).registeredTeams[0];
 
 describe('reconcileWebhook', () => {
   test('a captured payment marks the registration paid', async () => {
@@ -163,13 +169,89 @@ describe('reconcileWebhook', () => {
     expect(registration.paymentAmount).toBeUndefined();
   });
 
-  test('it never marks the registration submitted — only the coach does that', async () => {
+  test('a captured payment submits the team and marks its players paid', async () => {
     await deliver(capturedEvent(ORDER_ID, 250000));
 
-    const competition = await Competition.findById(competitionId).lean();
-    // `isSubmitted` is what puts a squad in front of a judge. Payment alone is
-    // not entry: the coach still has to complete the submit step.
-    expect(competition.registeredTeams[0].isSubmitted).toBe(false);
+    const entry = await registration();
+    expect(entry.isSubmitted).toBe(true);
+    expect(entry.paymentOrderId).toBe(ORDER_ID);
+    expect(entry.paidEntries).toHaveLength(5);
+  });
+
+  test('an earlier order still finds its team after a newer one was created', async () => {
+    await new CompetitionRepository(noopLogger).addPaymentOrder(competitionId, teamId, { orderId: 'order_NEWER' });
+
+    await deliver(capturedEvent(ORDER_ID, 250000));
+
+    expect((await registration()).isSubmitted).toBe(true);
+  });
+
+  test('a late failure never undoes a paid team', async () => {
+    await deliver(capturedEvent(ORDER_ID, 250000));
+    await deliver(failedEvent(ORDER_ID));
+
+    expect((await registration()).paymentStatus).toBe('completed');
+  });
+
+  test('a payment first reported failed and then captured ends completed', async () => {
+    const failed = failedEvent(ORDER_ID);
+    failed.payload.payment.entity.id = 'pay_TEST01';
+    await deliver(failed);
+    await deliver(capturedEvent(ORDER_ID, 250000));
+
+    expect((await registration()).paymentStatus).toBe('completed');
+    const transactions = await Transaction.find({ competition: competitionId }).lean();
+    expect(transactions).toHaveLength(1);
+    expect(transactions[0].paymentStatus).toBe('completed');
+  });
+
+  test('an amount the squad does not owe is recorded for review, not submitted', async () => {
+    await deliver(capturedEvent(ORDER_ID, 100000));
+
+    const entry = await registration();
+    expect(entry.isSubmitted).toBe(false);
+    expect(entry.paymentStatus).toBe('pending');
+    const transaction = await Transaction.findOne({ competition: competitionId }).lean();
+    expect(transaction).toMatchObject({ amount: 1000, type: 'other', metadata: { needsReview: true } });
+  });
+
+  test('a second payment for a submitted team is recorded for review', async () => {
+    await deliver(capturedEvent(ORDER_ID, 250000));
+    const again = capturedEvent(ORDER_ID, 250000);
+    again.payload.payment.entity.id = 'pay_SECOND';
+    await deliver(again);
+
+    expect((await registration()).paymentId).toBe('pay_TEST01');
+    const second = await Transaction.findOne({ 'metadata.razorpay_payment_id': 'pay_SECOND' }).lean();
+    expect(second.metadata.needsReview).toBe(true);
+  });
+
+  test('a redelivery does not submit again a team reopened since', async () => {
+    await deliver(capturedEvent(ORDER_ID, 250000));
+    await Competition.updateOne({ _id: competitionId }, { 'registeredTeams.0.isSubmitted': false });
+    await deliver(capturedEvent(ORDER_ID, 250000));
+
+    expect((await registration()).isSubmitted).toBe(false);
+  });
+
+  test('a delivery that failed to record its Transaction is completed by the retry', async () => {
+    const create = jest.spyOn(TransactionRepository.prototype, 'create').mockRejectedValueOnce(new Error('db down'));
+    await expect(deliver(capturedEvent(ORDER_ID, 250000))).rejects.toThrow('db down');
+    create.mockRestore();
+
+    await deliver(capturedEvent(ORDER_ID, 250000));
+    expect(await Transaction.countDocuments({ competition: competitionId })).toBe(1);
+  });
+
+  test('migration 019 turns a stored paise amount into rupees, once', async () => {
+    const { up } = require('../../src/migrations/019_payment_amount_in_rupees');
+    await deliver(capturedEvent(ORDER_ID, 250000));
+    await Competition.updateOne({ _id: competitionId }, { 'registeredTeams.0.paymentAmount': 250000 });
+
+    await up();
+    await up();
+
+    expect((await registration()).paymentAmount).toBe(2500);
   });
 
   test('an unknown order id is reported, not thrown', async () => {
@@ -222,7 +304,7 @@ describe('reconcileWebhook', () => {
             players: [],
             isSubmitted: false,
             paymentStatus: 'pending',
-            paymentOrderId: 'order_SOMEONEELSE',
+            paymentOrders: [{ orderId: 'order_SOMEONEELSE' }],
           },
         },
       }
@@ -231,8 +313,8 @@ describe('reconcileWebhook', () => {
     await deliver(capturedEvent(ORDER_ID, 250000));
 
     const competition = await Competition.findById(competitionId).lean();
-    const mine = competition.registeredTeams.find((rt) => rt.paymentOrderId === ORDER_ID);
-    const theirs = competition.registeredTeams.find((rt) => rt.paymentOrderId === 'order_SOMEONEELSE');
+    const mine = competition.registeredTeams.find((rt) => String(rt.team) === String(teamId));
+    const theirs = competition.registeredTeams.find((rt) => String(rt.team) === String(otherTeam._id));
 
     expect(mine.paymentStatus).toBe('completed');
     // The whole-array rewrite this replaced would have carried a stale copy of

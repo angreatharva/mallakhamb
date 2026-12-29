@@ -19,6 +19,7 @@ convention.
 | File | Role |
 |---|---|
 | `src/services/payment/payment.service.js` | Webhook reconciliation only (`reconcileWebhook` → `applyWebhook`) — not order creation. Verifies with `RAZORPAY_WEBHOOK_SECRET` (falls back to the key secret, warning once); 5th constructor arg `metrics` counts deliveries by outcome |
+| `src/services/payment/team-payment.js` | Completing a team's entry from a payment and recording its Transaction — shared by the webhook and the coach's verify |
 | `src/services/payment/razorpay.gateway.js` | Shared pure-function primitives (signature verify, fetch, receipt building) used by `coach.service.js` and `super-admin.service.js` |
 | `src/config/payment.config.js` | Fee-window resolution, fee calculation, discount logic — see [09-PAYMENTS.md](../09-PAYMENTS.md) |
 
