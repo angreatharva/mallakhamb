@@ -33,18 +33,18 @@ class PlayerRepository extends BaseRepository {
    * Player ID first. The model's pre-validate hook picks the next free one on
    * each attempt; a caller-supplied `loginId` is never retried.
    *
-   * Takes no options, like BaseRepository.create: the super admin's add-player
-   * passes `{ session }` and it has always been ignored.
+   * Not retried inside a transaction: the collision has already aborted it.
    * @param {Object|Object[]} data
+   * @param {{session: Object}} [options] - `data` must then be an array
    * @returns {Promise<Object|Object[]>}
    */
-  async create(data) {
+  async create(data, options) {
     const assigned = Array.isArray(data) ? data.some((d) => d?.loginId) : Boolean(data?.loginId);
     for (let attempt = 1; ; attempt += 1) {
       try {
-        return await super.create(data);
+        return await super.create(data, options);
       } catch (error) {
-        if (assigned || !isLoginIdCollision(error) || attempt >= LOGIN_ID_RETRIES) throw error;
+        if (options?.session || assigned || !isLoginIdCollision(error) || attempt >= LOGIN_ID_RETRIES) throw error;
         this.logger.warn('PlayerRepository.create: Player ID taken concurrently, retrying', { attempt });
       }
     }

@@ -13682,7 +13682,7 @@ paths:
     post:
       tags:
         - Super admin
-      summary: Create a per-athlete payment order
+      summary: Create a per-athlete payment order (send the whole player form)
       operationId: superAdminCreatePlayerPayment
       requestBody:
         required: true
@@ -13697,9 +13697,27 @@ paths:
                 teamId:
                   type: string
                   format: objectid
-                playerId:
+                firstName:
                   type: string
-                  format: objectid
+                lastName:
+                  type: string
+                email:
+                  type: string
+                dateOfBirth:
+                  type: string
+                gender:
+                  type: string
+                  enum:
+                    - Male
+                    - Female
+                ageGroup:
+                  type: string
+                  pattern: ^(?:Under10|Under12|Under14|Under16|Under18|Above16|Above18|Custom[A-Za-z0-9]{1,40})$
+                  example: Under12
+                password:
+                  type: string
+                apparatus:
+                  type: object
       responses:
         "200":
           description: Order created

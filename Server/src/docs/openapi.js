@@ -2380,8 +2380,11 @@ function buildPaths() {
   });
 
   sa('/api/superadmin/players/payment/create', 'post', {
-    operationId: 'superAdminCreatePlayerPayment', summary: 'Create a per-athlete payment order',
-    requestBody: jsonBody(inline({ competitionId: S.id, teamId: S.id, playerId: S.id })),
+    operationId: 'superAdminCreatePlayerPayment', summary: 'Create a per-athlete payment order (send the whole player form)',
+    requestBody: jsonBody(inline({
+      competitionId: S.id, teamId: S.id, firstName: S.str, lastName: S.str, email: S.str, dateOfBirth: S.str,
+      gender: S.gender, ageGroup: S.ageGroup, password: S.str, apparatus: { type: 'object' },
+    })),
     responses: { 200: ok('Order created'), ...VALIDATION_ERROR },
   });
 

@@ -159,6 +159,9 @@ record of it.
    ("Needs Review" on the Transactions page) and the entry is left alone.
    A failed payment goes through `markPaymentFailed`, which never touches a
    `completed` entry. Every stored amount is in rupees.
+   An order that belongs to no entry may be the Super Admin adding one player:
+   `SuperAdminService.completePlayerPayment` finds it in `PlayerPaymentOrder` and
+   adds the player (captured only) — see [modules/user-services.md](modules/user-services.md).
 5. Database errors are **thrown** (5xx), so Razorpay redelivers; every step is
    safe to repeat. A redelivery is recognised by payment id, not by
    `isSubmitted`, so it never re-submits a team reopened since.

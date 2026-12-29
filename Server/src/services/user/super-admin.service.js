@@ -1,7 +1,9 @@
 const { fullName, coachCard, enteredPlayerCard, stripSensitiveFields } = require('../../utils/data/user-projection.util');
 const { NotFoundError, ValidationError } = require('../../errors');
 const mongoose = require('mongoose');
-const { EMAIL_TYPES } = require('../../models/Player');
+const Player = require('../../models/Player');
+const PlayerPaymentOrder = require('../../models/PlayerPaymentOrder');
+const { encrypt, decrypt } = require('../../utils/security/data-encryption.util');
 const { calculatePlayerAdditionAmount, resolveFeeWindow, ageGenderBreakdown } = require('../../config/payment.config');
 const { applyApparatusByGender } = require('../../utils/data/competition-apparatus.util');
 const { applyAgeGroups } = require('../../utils/data/custom-age-groups.util');
@@ -23,6 +25,9 @@ const {
   isPaymentSuccessful,
   paidAtFrom,
 } = require('../payment/razorpay.gateway');
+const { recordPayment } = require('../payment/team-payment');
+
+const { EMAIL_TYPES } = Player;
 
 /**
  * Read one of the competition's fee-window dates off a create/update payload.
@@ -833,45 +838,17 @@ class SuperAdminService {
   /**
    * Create payment order for adding a player
    * @param {string} superAdminId - Super admin ID
-   * @param {Object} playerData - Player data including teamId, competitionId
+   * @param {Object} playerData - the whole form, as `addPlayer` takes it
    * @returns {Promise<Object>} Payment order details
    */
   async createPlayerPaymentOrder(superAdminId, playerData) {
     try {
-      const { teamId, competitionId, firstName, lastName } = playerData;
+      const { competitionId, firstName, lastName } = playerData;
 
-      // Validate competition exists
-      const competition = await this.competitionRepository.findById(competitionId);
-      if (!competition) {
-        throw new NotFoundError('Competition not found');
-      }
-
-      // Validate team belongs to competition
-      const registeredTeam = this._findRegisteredTeam(competition, teamId);
-
-      if (!registeredTeam) {
-        throw new NotFoundError('Team not registered for this competition');
-      }
-
-      const canonicalTeamId = this._canonicalTeamId(registeredTeam, teamId);
-
-      // Get team details
-      const team = await this.teamRepository.findById(canonicalTeamId);
-      if (!team) {
-        throw new NotFoundError('Team not found');
-      }
-
-      // Checked BEFORE any money moves: `addPlayer` refuses a full squad after
-      // payment, which would leave the charge with no athlete to show for it.
-      if (!hasRoomInSquad(competition.maxTeamSize, registeredTeam.players, playerData.gender, playerData.ageGroup)) {
-        throw new ValidationError(
-          `This competition allows at most ${competition.maxTeamSize} players per age group, `
-          + `and ${team.name}'s ${playerData.gender} ${playerData.ageGroup} is full`
-        );
-      }
-
-      // The age rule too, before money moves — `addPlayer` checks it again.
-      assertAgeGroup({ player: playerData, gender: playerData.gender, ageGroup: playerData.ageGroup, competition });
+      // Everything `addPlayer` would refuse is refused here, BEFORE any money
+      // moves: afterwards there is a charge with no athlete to show for it.
+      const { competition, team, playerDoc } = await this._prepareNewPlayer(playerData, superAdminId);
+      await new Player(playerDoc).validate();
 
       /*
        * Calculate payment amount using centralized config with
@@ -911,6 +888,16 @@ class SuperAdminService {
           feePhase: feeWindow.phase,
           lateFeePerPlayer: feeWindow.lateFeePerPlayer
         }
+      });
+
+      // Before the Super Admin can pay: this is how the webhook adds the player
+      // if the browser never comes back.
+      await PlayerPaymentOrder.create({
+        orderId: razorpayOrder.id,
+        superAdmin: superAdminId,
+        competition: competitionId,
+        team: team._id,
+        details: encrypt(JSON.stringify(playerData), this.config),
       });
 
       this.logger?.info?.('Razorpay order created successfully for player addition', {
@@ -1030,69 +1017,30 @@ class SuperAdminService {
       assertOrderIsFor(await fetchOrder(this.config, paymentPayload.razorpay_order_id), {
         competitionId: playerData.competitionId,
       });
-      await assertPaymentNotUsed(
-        { competitionRepository: this.competitionRepository, transactionRepository: this.transactionRepository },
-        paymentPayload.razorpay_payment_id
-      );
 
-      // Get competition to use competition-specific player fee
-      const competition = await this.competitionRepository.findById(playerData.competitionId);
-      if (!competition) {
-        throw new NotFoundError('Competition not found');
-      }
-
-      /*
-       * Price against the instant the payment was actually made — Razorpay's
-       * own `created_at`, not ours — so a late-window payment is checked
-       * against the late-window quote. Same reasoning, and the same narrow
-       * deadline-crossing edge, as `coach.service.verifyTeamPaymentAndSubmit`.
-       */
-      const paidAt = paidAtFrom(paymentDetails);
-      const feeWindow = resolveFeeWindow(competition, paidAt);
-
-      // Verify payment amount with competition-specific player fee
-      const expectedAmount = calculatePlayerAdditionAmount(playerData, competition, paidAt) * 100; // Convert to paise
-      if (paymentDetails.amount !== expectedAmount) {
-        this.logger?.error?.('Payment amount mismatch', {
-          expected: expectedAmount,
-          received: paymentDetails.amount,
-          paymentId: paymentPayload.razorpay_payment_id,
-          competitionPlayerFee: competition.playerFee,
-          feePhase: feeWindow.phase,
-          lateFeePerPlayer: feeWindow.lateFeePerPlayer
-        });
-        throw new ValidationError('Payment verification failed: Amount mismatch');
-      }
-
-      // All verifications passed - Add player
-      const player = await this.addPlayer(playerData, superAdminId);
-
-      // Update transaction with payment details
-      const transaction = await this.transactionRepository.findOne({
-        player: player.id,
-        competition: playerData.competitionId,
-        team: playerData.teamId
-      });
-
-      if (transaction) {
-        // Preserve existing metadata (like coachName) and add payment details
-        const existingMetadata = transaction.metadata || {};
-        await this.transactionRepository.updateById(transaction._id, {
-          amount: paymentDetails.amount / 100, // Convert paise to rupees
-          paymentStatus: 'completed',
-          metadata: {
-            ...existingMetadata, // Preserve coach name and other metadata
-            razorpay_order_id: paymentPayload.razorpay_order_id,
-            razorpay_payment_id: paymentPayload.razorpay_payment_id,
-            razorpay_signature: paymentPayload.razorpay_signature,
-            razorpay_status: paymentDetails.status,
-            payment_method: paymentDetails.method,
-            feePhase: feeWindow.phase,
-            lateFeePerPlayer: feeWindow.lateFeePerPlayer,
-            verifiedAt: new Date(),
-            verified: true
-          }
-        });
+      // The webhook may add the player first, or while this is running. The
+      // payment id is unique, so then this fails and the player is already there.
+      let player;
+      try {
+        await assertPaymentNotUsed(
+          { competitionRepository: this.competitionRepository, transactionRepository: this.transactionRepository },
+          paymentPayload.razorpay_payment_id
+        );
+        const order = await PlayerPaymentOrder.findOne({ orderId: paymentPayload.razorpay_order_id }).lean();
+        player = await this._addPaidPlayer(
+          (order && this._orderDetails(order)) || playerData,
+          superAdminId,
+          paymentDetails,
+          { razorpay_signature: paymentPayload.razorpay_signature }
+        );
+      } catch (error) {
+        const recorded = await this._recordedPayment(paymentPayload.razorpay_payment_id);
+        const added = recorded?.player && await this.playerRepository.findById(recorded.player);
+        if (!added) throw error;
+        player = {
+          id: added._id, firstName: added.firstName, lastName: added.lastName, email: added.email,
+          loginId: added.loginId, team: added.team, ageGroup: added.ageGroup, gender: added.gender,
+        };
       }
 
       this.logger?.info?.('Player added successfully with verified payment', { 
@@ -1117,7 +1065,109 @@ class SuperAdminService {
     }
   }
 
-  async addPlayer({ firstName, lastName, email, emailType, guardian, dateOfBirth, gender, ageGroup, teamId, competitionId, password, apparatus }, superAdminId) {
+  /** The completed Transaction this payment already has, if any. @private */
+  _recordedPayment(paymentId) {
+    return this.transactionRepository.findOne({ 'metadata.razorpay_payment_id': paymentId, paymentStatus: 'completed' });
+  }
+
+  /** The saved form, or null when it cannot be read (the key was changed). @private */
+  _orderDetails(order) {
+    return JSON.parse(decrypt(order.details, this.config));
+  }
+
+  /**
+   * Check the amount and add the player this payment is for.
+   *
+   * Priced against the instant the payment was actually made — Razorpay's own
+   * `created_at`, not ours — so a late-window payment is checked against the
+   * late-window quote. Same reasoning, and the same narrow deadline-crossing
+   * edge, as `team-payment.completeTeamEntry`.
+   * @private
+   */
+  async _addPaidPlayer(playerData, superAdminId, payment, metadata = {}) {
+    const competition = await this.competitionRepository.findById(playerData.competitionId);
+    if (!competition) {
+      throw new NotFoundError('Competition not found');
+    }
+    const paidAt = paidAtFrom(payment);
+    const feeWindow = resolveFeeWindow(competition, paidAt);
+    const expected = calculatePlayerAdditionAmount(playerData, competition, paidAt) * 100; // paise
+    if (payment.amount !== expected) {
+      this.logger?.error?.('Payment amount mismatch', {
+        expected,
+        received: payment.amount,
+        paymentId: payment.id,
+        competitionPlayerFee: competition.playerFee,
+        feePhase: feeWindow.phase,
+        lateFeePerPlayer: feeWindow.lateFeePerPlayer
+      });
+      throw new ValidationError('Payment verification failed: Amount mismatch');
+    }
+
+    const player = await this.addPlayer(playerData, superAdminId, {
+      amount: payment.amount / 100, // Convert paise to rupees
+      metadata: {
+        razorpay_order_id: payment.order_id,
+        razorpay_payment_id: payment.id,
+        razorpay_status: payment.status,
+        payment_method: payment.method,
+        feePhase: feeWindow.phase,
+        lateFeePerPlayer: feeWindow.lateFeePerPlayer,
+        verifiedAt: new Date(),
+        verified: true,
+        ...metadata
+      }
+    });
+    await PlayerPaymentOrder.deleteOne({ orderId: payment.order_id });
+    return player;
+  }
+
+  /**
+   * The webhook's half: add the player a captured payment is for, unless the
+   * browser already did. Money that cannot be used is recorded for review.
+   *
+   * @param {Object} payment - Razorpay payment entity
+   * @returns {Promise<boolean>} false when this is not a player order of ours
+   */
+  async completePlayerPayment(payment) {
+    const order = await PlayerPaymentOrder.findOne({ orderId: payment.order_id }).lean();
+    if (!order) return false;
+    if (await this._recordedPayment(payment.id)) return true;
+
+    try {
+      const details = this._orderDetails(order);
+      if (!details) throw new ValidationError("the player's details can no longer be read");
+      await this._addPaidPlayer(details, order.superAdmin, payment);
+    } catch (error) {
+      if (await this._recordedPayment(payment.id)) return true; // the browser was first
+      // A rule refused it. Anything else (the database) is thrown, so Razorpay retries.
+      if (!error.isOperational && error.name !== 'ValidationError') throw error;
+      this.logger?.error?.('Player payment needs review', { orderId: order.orderId, paymentId: payment.id, error: error.message });
+      await recordPayment(this.transactionRepository, {
+        source: 'superadmin',
+        type: 'other',
+        competition: order.competition,
+        team: order.team,
+        amount: payment.amount / 100,
+        paymentStatus: 'completed',
+        description: `Needs review: money received but the player was not added — ${error.message}`,
+        metadata: {
+          razorpay_order_id: payment.order_id,
+          razorpay_payment_id: payment.id,
+          reconciledAt: new Date(),
+          needsReview: true,
+        },
+      });
+    }
+    return true;
+  }
+
+  /**
+   * Every rule a new player must pass, and the document to store. Used before
+   * the payment and again when adding.
+   * @private
+   */
+  async _prepareNewPlayer({ firstName, lastName, email, emailType, guardian, dateOfBirth, gender, ageGroup, teamId, competitionId, password }, superAdminId) {
     // Verify teamId belongs to competitionId
     const competition = await this.competitionRepository.findById(competitionId);
     if (!competition) {
@@ -1132,11 +1182,13 @@ class SuperAdminService {
 
     const canonicalTeamId = this._canonicalTeamId(registeredTeam, teamId);
 
-    // Fetch team with coach populated to get coach name for transaction
-    const teamWithCoach = await this.teamRepository.findById(canonicalTeamId, {
+    // Coach populated: the transaction carries the coach's name
+    const team = await this.teamRepository.findById(canonicalTeamId, {
       populate: { path: 'coach', select: 'firstName lastName' }
     });
-    const coachName = fullName(teamWithCoach?.coach) || 'Unknown Coach';
+    if (!team) {
+      throw new NotFoundError('Team not found');
+    }
 
     // Validate age group is available for the competition
     const validAgeGroup = (competition.ageGroups || []).some(
@@ -1152,7 +1204,7 @@ class SuperAdminService {
     if (!hasRoomInSquad(competition.maxTeamSize, registeredTeam.players, gender, ageGroup)) {
       throw new ValidationError(
         `This competition allows at most ${competition.maxTeamSize} players per age group, `
-        + `and ${teamWithCoach?.name || 'this team'}'s ${gender} ${ageGroup} is full`
+        + `and ${team.name}'s ${gender} ${ageGroup} is full`
       );
     }
 
@@ -1176,129 +1228,118 @@ class SuperAdminService {
       throw new ValidationError('Player with this email already exists');
     }
 
-    // Open MongoDB session and run transaction
-    const session = await mongoose.startSession();
-    session.startTransaction();
+    const playerDoc = {
+      firstName,
+      lastName,
+      emailType: kind,
+      ...(address ? { email: address } : {}),
+      ...(kind !== 'self' ? { guardian: { name: guardian.name, relation: guardian.relation || null, phone: guardian.phone } } : {}),
+      dateOfBirth,
+      gender,
+      ageGroup, // Add age group to player document
+      team: canonicalTeamId,
+      // A new player, so no team holds them anywhere: this team's at the
+      // meet's level from the start (Player.levelTeams — final per level).
+      ...(competition.level ? {
+        levelTeams: [{
+          level: competition.level,
+          team: canonicalTeamId,
+          setAt: new Date(),
+          setBy: superAdminId || null,
+          setByType: 'superadmin',
+          via: 'superadmin-add-player',
+        }],
+      } : {}),
+      password
+    };
 
-    try {
-      // Create Player document
-      const playerData = {
-        firstName,
-        lastName,
-        emailType: kind,
-        ...(address ? { email: address } : {}),
-        ...(kind !== 'self' ? { guardian: { name: guardian.name, relation: guardian.relation || null, phone: guardian.phone } } : {}),
-        dateOfBirth,
-        gender,
-        ageGroup, // Add age group to player document
-        team: canonicalTeamId,
-        // A new player, so no team holds them anywhere: this team's at the
-        // meet's level from the start (Player.levelTeams — final per level).
-        ...(competition.level ? {
-          levelTeams: [{
-            level: competition.level,
-            team: canonicalTeamId,
-            setAt: new Date(),
-            setBy: superAdminId || null,
-            setByType: 'superadmin',
-            via: 'superadmin-add-player',
-          }],
-        } : {}),
-        password
-      };
+    return { competition, team, playerDoc, address };
+  }
 
-      const [player] = await this.playerRepository.create([playerData], { session });
+  /**
+   * Add a new player to a team's entry.
+   *
+   * The player, the squad place and the Transaction are one database
+   * transaction: with a payment, the unique `razorpay_payment_id` then lets the
+   * browser and the webhook race and still add the player exactly once.
+   * Needs a replica set, which production and Atlas are.
+   *
+   * @param {Object} playerData - the form
+   * @param {string} superAdminId
+   * @param {{amount: number, metadata: Object}} [payment] - the verified payment
+   */
+  async addPlayer(playerData, superAdminId, payment = { amount: 0, metadata: {} }) {
+    const { firstName, lastName, gender, ageGroup, competitionId, apparatus } = playerData;
+    const { competition, team, playerDoc, address } = await this._prepareNewPlayer(playerData, superAdminId);
 
+    // Competition II / III come from the qualification engine, never
+    // from this form (docs/archive/qualification-plan.md) — except on a legacy meet.
+    const entryApparatus = { ...(apparatus || {}) };
+    if (!competition.legacyFinals) {
+      delete entryApparatus.competition_2;
+      delete entryApparatus.competition_3;
+    }
+
+    let player;
+    await mongoose.connection.transaction(async (session) => {
       // Note: Team model doesn't have a players array - players reference teams
       // The team-player relationship is maintained through the player.team field
       // and the competition.registeredTeams.players array
+      [player] = await this.playerRepository.create([playerDoc], { session });
 
-      // Add player to the competition's registered team
-      if (!registeredTeam.players) {
-        registeredTeam.players = [];
-      }
-      const playerExists = registeredTeam.players.some(
-        p => p.player?.toString() === player._id.toString()
-      );
-
-      if (!playerExists) {
-        // Competition II / III come from the qualification engine, never
-        // from this form (docs/archive/qualification-plan.md) — except on a legacy meet.
-        const entryApparatus = { ...(apparatus || {}) };
-        if (!competition.legacyFinals) {
-          delete entryApparatus.competition_2;
-          delete entryApparatus.competition_3;
+      const entered = await this.competitionRepository.addPlayerToRegistration(
+        competitionId,
+        team._id,
+        { player: player._id, ageGroup, gender, apparatus: entryApparatus },
+        {
+          session,
+          // Settled by the Super Admin's own add-a-player payment (its
+          // Transaction holds the amount): if the team is reopened later, this
+          // player is not charged again (owner, 2026-11-17).
+          paidEntry: { player: player._id, amount: 0, paidAt: new Date() },
         }
-        registeredTeam.players.push({
-          player: player._id,
-          ageGroup: ageGroup,
-          gender: gender,
-          apparatus: entryApparatus
-        });
-        // Settled by the Super Admin's own add-a-player payment (its
-        // Transaction holds the amount): if the team is reopened later, this
-        // player is not charged again (owner, 2026-11-17).
-        registeredTeam.paidEntries = [
-          ...(registeredTeam.paidEntries || []),
-          { player: player._id, amount: 0, paidAt: new Date() },
-        ];
+      );
+      if (!entered) throw new ValidationError('Team does not belong to the specified competition');
 
-        await this.competitionRepository.updateById(competitionId, {
-          registeredTeams: competition.registeredTeams
-        }, { session });
-      }
-
-      // Create Transaction document with coach name and coach reference
-      const transactionData = {
+      await this.transactionRepository.create([{
         source: 'superadmin',
         type: 'player_add',
-        amount: 0,
+        amount: payment.amount,
         competition: competitionId,
-        team: canonicalTeamId,
-        coach: teamWithCoach?.coach?._id, // Add coach reference
+        team: team._id,
+        coach: team.coach?._id,
         player: player._id,
         paymentStatus: 'completed',
         description: `Player ${firstName} ${lastName} added by super admin to ${ageGroup} ${gender}`,
         metadata: {
-          coachName: coachName,
+          coachName: fullName(team.coach) || 'Unknown Coach',
           addedBy: 'Super Admin',
-          teamName: teamWithCoach?.name || 'Unknown Team'
+          teamName: team.name,
+          ...payment.metadata
         }
-      };
+      }], { session });
+    });
 
-      await this.transactionRepository.create([transactionData], { session });
-
-      // Commit transaction
-      await session.commitTransaction();
-
-      // The Player ID goes where self-registration would send it: the
-      // player's or guardian's email, or — with no email — the team's coach.
-      const otp = this.authenticationService?.otpService;
-      if (address) {
-        otp?.notifyPlayerLoginIds?.(address, [player], 'registered');
-      } else if (teamWithCoach?.coach?._id) {
-        otp?.notifyCoachOfPlayerId?.(teamWithCoach.coach._id, player, 'joined-team', teamWithCoach.name);
-      }
-
-      return {
-        id: player._id,
-        firstName: player.firstName,
-        lastName: player.lastName,
-        email: player.email,
-        loginId: player.loginId,
-        team: canonicalTeamId,
-        ageGroup: ageGroup,
-        gender: gender
-      };
-    } catch (error) {
-      // Abort transaction on failure
-      await session.abortTransaction();
-      throw error;
-    } finally {
-      session.endSession();
+    // The Player ID goes where self-registration would send it: the
+    // player's or guardian's email, or — with no email — the team's coach.
+    const otp = this.authenticationService?.otpService;
+    if (address) {
+      otp?.notifyPlayerLoginIds?.(address, [player], 'registered');
+    } else if (team.coach?._id) {
+      otp?.notifyCoachOfPlayerId?.(team.coach._id, player, 'joined-team', team.name);
     }
+
+    return {
+      id: player._id,
+      firstName: player.firstName,
+      lastName: player.lastName,
+      email: player.email,
+      loginId: player.loginId,
+      team: team._id,
+      ageGroup: ageGroup,
+      gender: gender
+    };
   }
 }
 
 module.exports = SuperAdminService;
-

@@ -31,11 +31,12 @@ class BaseRepository {
    * @param {Object} data - Document data
    * @returns {Promise<Object>} Created document as plain object
    */
-  async create(data) {
+  async create(data, options) {
     try {
       let doc;
       if (typeof this.model.create === 'function') {
-        doc = await this.model.create(data);
+        // Options only when given: `create(a, b)` means two documents to Mongoose.
+        doc = options ? await this.model.create(data, options) : await this.model.create(data);
       } else {
         // Backward-compatible fallback used by some legacy tests that mock
         // constructor/save instead of static model.create().

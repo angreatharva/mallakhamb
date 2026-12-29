@@ -264,7 +264,7 @@ function bootstrap() {
     c.resolve('logger'),
     c.resolve('judgeAccountRepository')
   ), 'singleton');
-  container.register('paymentService', (c) => new PaymentService(c.resolve('config'), c.resolve('logger'), c.resolve('transactionRepository'), c.resolve('competitionRepository'), c.resolve('metrics')), 'singleton');
+  container.register('paymentService', (c) => new PaymentService(c.resolve('config'), c.resolve('logger'), c.resolve('transactionRepository'), c.resolve('competitionRepository'), c.resolve('metrics'), c.resolve('superAdminService')), 'singleton');
 
   // A player's team at each level — final; every join/registration/entry path
   // goes through it (docs/archive/team-per-level-plan.md).

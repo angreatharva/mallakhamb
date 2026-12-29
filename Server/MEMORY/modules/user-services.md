@@ -188,7 +188,8 @@ Plain class (no `UserService` inheritance).
 - **`ageCutoffYear`** on create/update: blank clears it; otherwise an integer 2000–2100 that must be the start-date year or the year before (COP 1.8.3.2).
 - **`addPlayer` takes the three player email types** (`emailType` self/guardian/none + `guardian`), checks uniqueness for `self` only, and mails the Player ID to the email or, with none, to the team's coach. See [modules/accounts.md](accounts.md) §5.
 - **`addPlayer` is the only method across all 5 large files that opens an explicit Mongo transaction** (`:979-1061`) — Player creation, the `registeredTeams.players` push, and the Transaction record commit or abort together.
-- ⚠️ That transaction is weaker than it looks: `PlayerRepository.create` (like `BaseRepository.create`) **takes no options**, so the `{ session }` passed for the Player insert has always been ignored — the Player is written outside the transaction (noted in `player.repository.js`, 2026-10).
+- That transaction is real since 2026-12-29: `create` and `addPlayerToRegistration` take `{ session }` (before, it was ignored). It needs a replica set — a standalone local MongoDB refuses `addPlayer`.
+- **The webhook can finish an add-player payment.** `createPlayerPaymentOrder` takes the whole form, runs every `addPlayer` rule before charging (`_prepareNewPlayer`) and saves it encrypted in `PlayerPaymentOrder` (deleted when done, TTL 7 days). `completePlayerPayment` is the webhook's half; the unique `razorpay_payment_id` inside the transaction makes the browser and webhook add the player once.
 - Errors: `NotFoundError`, `ValidationError` (invalid playerFee, fee-window ordering, missing payment payload, signature invalid, amount mismatch, invalid age group, duplicate player email).
 
 ### super-admin.service.js — change guidance

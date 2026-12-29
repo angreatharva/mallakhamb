@@ -4,12 +4,13 @@ const { noopMetrics } = require('../../infrastructure/prometheus/registry');
 const { completeTeamEntry, recordPayment } = require('./team-payment');
 
 class PaymentService {
-  constructor(config, logger, transactionRepository = null, competitionRepository = null, metrics = noopMetrics) {
+  constructor(config, logger, transactionRepository = null, competitionRepository = null, metrics = noopMetrics, superAdminService = null) {
     this.config = config;
     this.logger = logger;
     this.transactionRepository = transactionRepository;
     this.competitionRepository = competitionRepository;
     this.metrics = metrics || noopMetrics;
+    this.superAdminService = superAdminService;
   }
 
   /**
@@ -108,12 +109,14 @@ class PaymentService {
     const ofOrder = (rt) => rt.paymentOrders?.find((o) => o.orderId === orderId);
     const registration = competition?.registeredTeams.find(ofOrder);
 
+    const captured = event === 'payment.captured';
     if (!registration) {
+      // Not a team's order: perhaps the Super Admin adding one player.
+      if (captured && await this.superAdminService?.completePlayerPayment(payment)) return { processed: true };
       this.logger.warn('No matching order found for webhook', { orderId, event, paymentId: payment.id });
       return { processed: false, message: 'No matching order found' };
     }
 
-    const captured = event === 'payment.captured';
     // Any failure below is thrown: Razorpay redelivers until it gets a 200, and
     // every step is safe to repeat.
     const problem = captured

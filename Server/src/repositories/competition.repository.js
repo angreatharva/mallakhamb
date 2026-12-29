@@ -337,14 +337,16 @@ class CompetitionRepository extends BaseRepository {
    * @param {string} competitionId
    * @param {string} teamId
    * @param {{player: string, ageGroup: string, gender: string, apparatus?: Object}} entry
+   * @param {{session?: Object, paidEntry?: Object}} [options] - `paidEntry`: this
+   *   player's fee is already settled, recorded in the same write
    * @returns {Promise<boolean>} false when no matching registration was found
    */
-  async addPlayerToRegistration(competitionId, teamId, entry) {
+  async addPlayerToRegistration(competitionId, teamId, entry, { session, paidEntry } = {}) {
     try {
       const result = await this.model.updateOne(
         registrationFilter(competitionId, teamId),
-        { $push: { 'registeredTeams.$[registration].players': entry } },
-        { arrayFilters: [{ 'registration.team': convertToObjectId(teamId) }] }
+        { $push: prefixRegistrationFields({ players: entry, ...(paidEntry && { paidEntries: paidEntry }) }) },
+        { arrayFilters: [{ 'registration.team': convertToObjectId(teamId) }], session }
       );
 
       return result.matchedCount > 0;

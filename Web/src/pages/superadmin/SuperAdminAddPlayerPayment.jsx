@@ -130,12 +130,9 @@ const SuperAdminAddPlayerPayment = () => {
         return;
       }
 
-      const orderResponse = await superAdminAPI.createPlayerPaymentOrder({
-        teamId: playerData.teamId,
-        competitionId: playerData.competitionId,
-        firstName: playerData.firstName,
-        lastName: playerData.lastName,
-      });
+      // The whole form: the server checks and prices the player before charging,
+      // and can add them even if this page is closed after paying.
+      const orderResponse = await superAdminAPI.createPlayerPaymentOrder(playerData);
 
       const responseData = orderResponse.data?.data || orderResponse.data;
       const { order, razorpayKeyId, team: orderTeam } = responseData;
