@@ -4,8 +4,8 @@ covers:
   - src/pages/judge/useJudgePanelData.js
 read_when: "changing how JudgeScoring/JudgePanelReview fetch or receive live panel data"
 depends_on: [SHARED-CONTRACTS, 09-REALTIME, 06-SCREENS/judge-scoring, 06-SCREENS/judge-panel-review]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## What it is
@@ -146,3 +146,10 @@ screens sit on top of.
 
 - `unlocked` now **reopens** the panel (it used to read as finalized).
   `edits_restored` re-reads. A re-read sets the finalized state both ways.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Mark Absent** (`a5fdcff`): `markAbsent` on save-score (Senior Judge or admin; Scorer from `6319e65`; Judges 1-4 get 403) writes one row: every mark 0.00, time 0, no deductions, final 0, finalized, `Score.playerScores.isAbsent`. Later slips/Scorer/admin saves cannot change it; an athlete already final must be unlocked first. A whole-sheet unlock keeps absent rows final; the per-athlete "Unlock for judges" clears the absence. Absent athletes never qualify for a final.
+- **Senior Judge restores edits** (`0396858`): `PUT /api/judge/scores/:scoreId/players/:playerId/restore-edits` gives a used-up seat its 3 edits back (own panel only; 409 while edits are left or once final/locked).
+- **Judge marks never wiped; exact tolerance** (`2dd751e`, F1–F6): Edit My Score never opens a blank slip when the panel read fails; Final Submit locks the server-held marks and is refused while a seated judge has no mark; a gap exactly equal to the tolerance is within it (compared in thousandths, both stacks); a slip must total the sum of its marks, 0–10, no negative marks or fractional counts; re-sending the same slip does not use an edit.
+- **Originality popup** (`f0ac384`): when a judge awards the Originality bonus the other side of the panel is told first (Senior Judge about panel awards, panel judges about the Senior's, the Scorer about all), each with a summary strip that reopens it. Order: Originality → mismatch → tolerance; never blocks Final Submit / Lock & Submit. A saved slip's Originality reads stored `bonusScore`.

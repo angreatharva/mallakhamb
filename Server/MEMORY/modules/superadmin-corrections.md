@@ -8,8 +8,8 @@ covers:
   - scripts/createSuperAdmin.js
 read_when: "touching the owner's correction tools (Fix / History), the single-owner rule, co-coaches, player transfer, score corrections, or manual payment lines"
 depends_on: [03-DOMAIN-MODEL, 06-AUTH-AND-SECURITY, 07-SCORING-ENGINE, modules/team, modules/scoring]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 # Super Admin correction tools (2026-10-31, `0a7f58b`..`30243e5`)
@@ -100,3 +100,7 @@ so they sit under `/api/superadmin/` and inherit its superadmin-only guard.
   lockout. While it is off, a lock already stored on an account is ignored.
   Startup logs that both are off. See [06-AUTH-AND-SECURITY.md](../06-AUTH-AND-SECURITY.md).
 - Web screens: `Web/MEMORY/06-SCREENS/superadmin-fix-and-history.md`.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Password Help Desk** (`62125dc`): `PasswordResetRequest` keeps each reset/email-change code AES-GCM encrypted (wiped on use, newer code, 5th wrong guess, cancel, expiry; TTL 7 days). `PasswordHelpdeskService` + `/api/superadmin/helpdesk/*` and `/api/admin/helpdesk/*` (list, search, new code, temporary password, change email); scope on the server (SA: all but the owner; Admin: players/coaches/judges of their meets). Flag `PASSWORD_HELPDESK_ENABLED` (default on). Web: "Help Desk" tab on SA and Admin dashboards.

@@ -4,8 +4,8 @@ covers:
   - src/migrations/**
 read_when: "writing or reasoning about a schema migration"
 depends_on: [04-DATA-MODEL, modules/infrastructure]
-verified_against_commit: 4201319
-last_verified: 2026-10-30
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 The full migration table (all 12, purpose, rerun-safety) and the "how to add
@@ -53,3 +53,8 @@ See [stats.md](stats.md).
 every other meet has those coach-chosen keys cleared so the engine owns them.
 Then the finals are computed. Deploy note: a release carrying a new migration
 goes to the ACTIVE OCI VM first.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Finals per gender + age group** (`6fcbeab`, migration 017), later reversed for Competition II by `80f2927`. What stays: `Competition.allAgesFinals` flags meets whose All-ages final had already started, and judge-seat unique keys now include `competitionTypes`.
+- **Finals and reopened teams** (`80f2927`, migration 018). Competition II is one "All ages" final per gender again: top 2 of every age group by the sum of all apparatus, no team cap (Comp III unchanged: top 10 per apparatus + age group, max 2 per team). `Competition.perAgeGroupFinals` keeps started per-age finals readable. Finals run player-wise: `PerformanceOrder.athleteOrder` is one flat order; `PUT /lots/players` without `teamId` re-sequences it; team orders are refused for II/III. `registeredTeams.paidEntries` records who paid (Razorpay verify, discount code, SA add-player, SA reopen stamps the squad); the fee skips paid players, and `POST /api/coaches/payments/resubmit` relocks with nothing new to pay. Edit My Score shows one edit fewer than allowed ("2 of 2"); kept marks show two decimals.

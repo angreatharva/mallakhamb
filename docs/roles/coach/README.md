@@ -1,6 +1,6 @@
 # Coach — complete role guide
 
-> Mallakhamb India competition platform · reference for coaches and team managers · up to date with `master` on 11 Nov 2026.
+> Mallakhamb Competition platform · reference for coaches and team managers · up to date with `master` on 22 Dec 2026.
 > Related guides: [Player](../player/README.md) · [Judge](../judge/README.md) · [Admin](../admin/README.md) · [Super Admin](../superadmin/README.md) · [All roles](../README.md)
 
 ## 1. Who a Coach is
@@ -33,7 +33,7 @@ Home page → **Coach** → **Register** (`/coach/register`).
 
 ### 2.3 Sign in, every time
 1. `/coach/login`: email + password.
-2. **Choose your level**: District, Zonal, State, National, International, University or DSO.
+2. **Choose your level**: District, Zonal, State, National, International, University, DSO or Schools. **State, National and International meets are invite-only**: you see one only if its organisers invited you, or your team is already entered.
 3. **Choose your arena**: pick the competition. If your team is already entered in the only competition at that level, it opens directly.
 4. For a competition you aren't in yet, **Register Team & Continue** enters your team.
 
@@ -46,14 +46,16 @@ Home page → **Coach** → **Register** (`/coach/register`).
 | Action | Coach |
 | --- | --- |
 | Create and name one team | ✔ |
-| Enter the team in any open competition at any level | ✔ |
+| Enter the team in any open competition at District, Zonal, University, DSO or Schools level | ✔ |
+| Enter a State, National or International competition | ✔ only when the organisers invited you |
 | Register players with no email (Player ID + your default password) | ✔ (even after paying) |
 | Add players to age groups with their apparatus (Competition I) | ✔ until fees are paid |
-| Register many players at once from a photographed paper form | ✔ until fees are paid |
+| Register many players at once from a photographed paper form | ✔ until fees are paid, only when the organisers switch it on |
 | Pay fees (Razorpay) or use the organisers' discount code | ✔ inside the fee window |
 | Approve password resets and email additions for players you registered | ✔ (only you can) |
 | Remove a co-coach from your team | ✔ main coach only |
 | Watch team scores live; Squad stats | ✔ |
+| Download your players' participation certificates | ✔ (**Certificates** in the top bar) |
 | Enter players directly into Competition II or III | ✘ (finals fill automatically) |
 | Change the squad after paying | ✘ (ask the organisers) |
 | Take a player another team holds at the same level | ✘ |
@@ -65,19 +67,21 @@ Home page → **Coach** → **Register** (`/coach/register`).
 | --- | --- |
 | Top bar | COACH tag, your name, **Competition** switcher (with search), account menu, Light/Dark, **Logout**. |
 | Competition card | Name, year, place, level, dates, status (UPCOMING, or LOCKED after the end date). |
-| Team header | Team name and the size rule (for example "Max 4 players per age group (best 3 count)"), plus the buttons: **Save Team**, **Add Player**, **Register Player**, **Scan Paper Form**, **Pay Fees** (which becomes **Team Submitted** once paid). |
+| Team Dashboard block | Team name, total players, and the size rule (for example "Max 4 players per age group (best 3 count)"). |
+| Tabs | **Team · Scores · Stats**, below the Team Dashboard block. The tab is kept in the address (`?tab=scores`), so a refresh stays on it. |
+| **Team** tab | The buttons **Save Team**, **Add Player**, **Register Player**, **Scan Paper Form** (only if the organisers switched it on), **Pay Fees** (which becomes **Team Submitted** once paid), then the rows below. |
 | Totals | Total players, age groups used. |
 | Boys / Girls age groups | One card per age group the competition runs, with a counter (for example "2 / 4") and its athletes and their apparatus. |
 | Requests | Shown only when a player you registered is waiting for a password reset or an email approval. |
 | Co-coaches | Who else coaches this team. |
-| Finals: your qualifiers | Your players in Competition II/III finals, once the organisers finalize them. |
-| Team Performance | Live scores for your team. |
+| **Scores** tab | **Finals: your qualifiers** (your players in Competition II/III finals, once finalized) and **Team Performance**: live scores grouped by gender and age group. Each player shows their **placing in the whole category** (every team), not a rank among teammates. |
+| **Stats** tab | Squad stats, opened on the competition in the top bar (**All competitions** is still selectable). The apparatus filter is one choice: All, Pole, Rope or Hanging. |
 
 ### 4.1 Getting players onto your team
 A player gets onto your team in one of four ways:
 1. **They register themselves** (with their own or a guardian's email) and **join your team**. Give them your exact team name.
 2. **Register Player** (dashboard): you register a player who has **no email**. They are put on your team, and sign in with their **Player ID** and **your default player password**. You'll be warned if a player with the same name and date of birth already exists; then pick **use the existing account** or **register anyway**. Afterwards you can **Download** a sign-in card (name, Player ID, password).
-3. **Scan Paper Form** (section 5).
+3. **Scan Paper Form** (section 5), if the organisers have switched it on.
 4. **The walk-in desk** at the competition (run by an admin).
 
 Every no-email player's Player ID is **emailed to you**.
@@ -96,11 +100,11 @@ Every no-email player's Player ID is **emailed to you**.
 - **Save Team** saves the squad so it's the same on any device.
 - **Limits:** at most the competition's team size per gender and age group (4 or 6); the COP age rule; apparatus offered for that gender. Older entries that break the age rule are shown in **red**.
 
-**Age groups.** Boys: Under 10, Under 12, Under 14, Under 18, Above 18. Girls: Under 10, Under 12, Under 14, Under 16, Above 16.
+**Age groups.** Boys: Under 10, Under 12, Under 14, Under 18, Above 18. Girls: Under 10, Under 12, Under 14, Under 16, Above 16. A competition may also run its own **custom age groups** (for example Boys "Under 16"); a player may enter any custom group whose upper age is at or above their own.
 
 ## 5. Scan Paper Form (`/coach/paper-form`)
 
-Use it to register a whole filled form in one go, for the competition chosen in the top bar. It's open **until the squad is paid**.
+Use it to register a whole filled form in one go, for the competition chosen in the top bar. It's open **until the squad is paid**. **It is switched off by default**; the button appears only when the organisers turn it on. The walk-in desk at the venue always has it.
 
 1. **Print blank form**. Fill it in in English CAPITALS, one box per digit for the date of birth.
 2. **Start a form**, then **Take photo** (or **Choose photo**) for each page: flat, well lit, all four corner squares in view. If the form reader is unavailable, **Add a player** by hand.
@@ -118,6 +122,7 @@ Paying (or using a valid discount code) **submits** the team.
 3. **Team Payment** (`/coach/payment`) shows one line per athlete (base fee plus apparatus add-ons, plus a late fee if one applies) and the total.
 4. **Pay ₹<total>** opens the secure Razorpay checkout (UPI, card and so on). On success: "Payment successful! Team submitted for competition." Closing the checkout charges nothing.
 5. **Discount code**: type the code from the organisers → **Apply** → total ₹0 → **Submit Team — No Payment Due**. All wrong or blank codes get the same message.
+6. **Free competitions** (₹0 fee): there is nothing to pay, so the page offers **Submit** instead of a checkout. It still works only inside the fee window.
 
 **Fee window** (set by the organisers):
 
@@ -130,7 +135,7 @@ Paying (or using a valid discount code) **submits** the team.
 
 ### After submission
 - **Save Team**, **Add Player**, **Register Player** and **Scan Paper Form** (hidden unless the organisers switch it on) lock once the squad is submitted **or** paid, and open again only if the organisers reopen the team.
-- To change the squad now, contact the organisers. The Super Admin can **reopen** the team (Fix → Entries & payments → Submitted: Not submitted). Your buttons open again; when you press **Pay Fees**, players already paid show **Paid** and **you pay only for the players you added**. If you added nobody, **Submit Team — Nothing New to Pay** locks it again at no charge. **Entry fees are non-refundable:** if you remove players who were already paid for, the page shows them as *Removed after payment · Non-refundable entry fee* and nothing is refunded; adding one of them back later costs nothing. Demos: [add a player, pay only for them](../media/superadmin-reopen-paid-team-add-player-pays-100.gif) · [remove players, pay nothing](../media/superadmin-reopen-paid-team-remove-players-non-refundable.gif).
+- To change the squad now, contact the organisers. The Super Admin can **reopen** the team (Fix → Entries & payments → Submitted: Not submitted). Your buttons open again; when you press **Pay Fees**, players already paid show **Paid** and **you pay only for the players you added**. If you added nobody, **Submit Team — Nothing New to Pay** locks it again at no charge. **You paid for places:** if you remove a paid player and add a new one, the newcomer takes the paid place free (swap 2 and add 1 → you pay for 1). **Entry fees are non-refundable:** if you remove players who were already paid for, the page shows them as *Removed after payment · Non-refundable entry fee* and nothing is refunded; adding one of them back later costs nothing. Demos: [add a player, pay only for them](../media/superadmin-reopen-paid-team-add-player-pays-100.gif) · [remove players, pay nothing](../media/superadmin-reopen-paid-team-remove-players-non-refundable.gif).
 - **Team Performance**: choose a competition type tab. For each apparatus you see how many athletes are finalised ("2 / 2 finalized") and your athletes' ranks and scores; tap one for the breakdown. A score appears once the panel has finalized it and the Scorer has locked the sheet.
 
 ### Other competitions
@@ -174,6 +179,7 @@ Open it from the account menu: **My profile**, **Change password** or **Update e
 | "Player is N years old and cannot play in X" | Choose an eligible (own or higher) age group. |
 | "Already on another team at this level" | The team is final per level. Ask the competition admin. |
 | "Team already submitted. Contact admin to make changes." | The squad locked when you paid. |
+| A State, National or International competition is missing | It is invite-only. Ask its organisers to invite you. |
 | "That discount code is not valid" | Check the code with the organisers. |
 | LOCKED on the competition card | The end date has passed; everything is read-only. |
 

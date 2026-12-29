@@ -6,8 +6,8 @@ covers:
   - docs/gmail-api-email.md
 read_when: "changing email provider selection, templates, or what triggers an email"
 depends_on: [modules/auth]
-verified_against_commit: ff89ca5
-last_verified: 2026-10-21
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 The reset flow that triggers these mails is in
@@ -73,3 +73,8 @@ service internals in [modules/auth.md](auth.md#email--srcservicesemail).
 Tests: `tests/unit/services/email/gmail-api.adapter.test.js`,
 `tests/unit/services/email/email-health.test.js`,
 `tests/unit/services/email/none-provider.test.js`.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Password Help Desk** (`62125dc`): `PasswordResetRequest` keeps each reset/email-change code AES-GCM encrypted (wiped on use, newer code, 5th wrong guess, cancel, expiry; TTL 7 days). `PasswordHelpdeskService` + `/api/superadmin/helpdesk/*` and `/api/admin/helpdesk/*` (list, search, new code, temporary password, change email); scope on the server (SA: all but the owner; Admin: players/coaches/judges of their meets). Flag `PASSWORD_HELPDESK_ENABLED` (default on). Web: "Help Desk" tab on SA and Admin dashboards.
+- **Durable email count** (`687a373`): `EmailSendLog` (TTL 48 h) and `EmailSettings` (`_id 'main'`: dailyLimit 500, reserve 100, `quotaExhaustedUntil`) shared by every VM; `EmailLedger.reserve()` never overshoots; DB calls time out at 2 s and never block a send. `sendEmail` takes a `kind`. `PUT /api/superadmin/helpdesk/email-settings` (History `EMAIL_SETTINGS_UPDATED`).

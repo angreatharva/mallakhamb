@@ -4,8 +4,8 @@ covers:
   - src/pages/player/PlayerDashboard.jsx
 read_when: "changing the player's landing screen or competition-selection modal"
 depends_on: [08-API-INTEGRATION, 07-COMPONENTS, 04-STATE-MANAGEMENT]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## What it is
@@ -86,3 +86,9 @@ fetch:
 ## Since the last pass (2026-11-11, against `f5465b4`)
 
 - Search in the competition dialog and the team dropdowns.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Custom age groups** (`efc9a24`): `Competition.customAgeGroups` (name, age range on 31 Dec, Boys/Girls/both); every entry/score/seat/order/tie-break/final stores the stable `Custom…` key. One write path: `utils/data/custom-age-groups.util`; keys validated by `AGE_GROUP_PATTERN`; a group with entries cannot be removed; admins may switch groups but not define them. Web: rows on the competition form; pickers via `getFilteredAgeGroups`, labels via `ageGroupLabel`.
+- **Player teams per level** (`cafdb7f`): `GET /api/players/teams?level=` returns only teams entered in a meet at that level; the team step and dashboard picker send it.
+- **Coach dashboard ranks + Stats** (`decb4c0`): Team | Scores | Stats tabs below the Team Dashboard block; Scores grouped by gender + age group with each player's placing in the whole category (fixes the player dashboard's "Rank #x out of y" too); Stats = profile Squad stats on the header's competition; apparatus filter is single-choice (All / Pole / Rope / Hanging).

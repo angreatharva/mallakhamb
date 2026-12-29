@@ -4,8 +4,8 @@ covers:
   - src/socket/**
 read_when: "adding or debugging a socket event"
 depends_on: [08-REALTIME-SOCKETS]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 Full detail (auth handshake, room-naming, the complete event catalogue,
@@ -38,3 +38,7 @@ rooms — see [08-REALTIME-SOCKETS.md](../08-REALTIME-SOCKETS.md).
   broadcasts. The Senior Judge override is refused. The handshake checks
   origin and inactive accounts and forwards `x-user-type`. See
   [08-REALTIME-SOCKETS.md](../08-REALTIME-SOCKETS.md).
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Time Keeper pauses** (`8bfee13`): the stopwatch sends pause count + paused seconds with the time; the socket handler checks they are whole numbers and relays them; the Scorer row shows an amber 'Paused x2 - 7 s' tag. Not saved.

@@ -4,8 +4,8 @@ covers:
   - src/services/user/**
 read_when: "changing admin/coach/super-admin/judge/player user-facing behavior — team management, registration, payment, judge seating, or admin dashboards"
 depends_on: [03-DOMAIN-MODEL, 04-DATA-MODEL, 06-AUTH-AND-SECURITY]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## Purpose
@@ -253,3 +253,18 @@ Errors thrown: `NotFoundError`, `ValidationError`, `AuthenticationError`,
 - `judge.service`: the judge level is now International, National, State or
   District. `PUT /judge/competition/:id/set` returns that meet's seats.
 - `coach.service`: the paper form refuses scan and save after submit (409).
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Competition II judges** (`743ec2d`): a seat's unique keys include `competitionTypes`, so a Comp II panel sits beside the Comp I/III panel on the same apparatus with different people. `saveJudges` matches an existing seat of the SAME competition type. Finals tab: a finalized Comp II final has "Seat judges" (opens the Judges tab pre-filled).
+- **Mark Absent** (`a5fdcff`): `markAbsent` on save-score (Senior Judge or admin; Scorer from `6319e65`; Judges 1-4 get 403) writes one row: every mark 0.00, time 0, no deductions, final 0, finalized, `Score.playerScores.isAbsent`. Later slips/Scorer/admin saves cannot change it; an athlete already final must be unlocked first. A whole-sheet unlock keeps absent rows final; the per-athlete "Unlock for judges" clears the absence. Absent athletes never qualify for a final.
+- **Custom age groups** (`efc9a24`): `Competition.customAgeGroups` (name, age range on 31 Dec, Boys/Girls/both); every entry/score/seat/order/tie-break/final stores the stable `Custom…` key. One write path: `utils/data/custom-age-groups.util`; keys validated by `AGE_GROUP_PATTERN`; a group with entries cannot be removed; admins may switch groups but not define them. Web: rows on the competition form; pickers via `getFilteredAgeGroups`, labels via `ageGroupLabel`.
+- **Finals and reopened teams** (`80f2927`, migration 018). Competition II is one "All ages" final per gender again: top 2 of every age group by the sum of all apparatus, no team cap (Comp III unchanged: top 10 per apparatus + age group, max 2 per team). `Competition.perAgeGroupFinals` keeps started per-age finals readable. Finals run player-wise: `PerformanceOrder.athleteOrder` is one flat order; `PUT /lots/players` without `teamId` re-sequences it; team orders are refused for II/III. `registeredTeams.paidEntries` records who paid (Razorpay verify, discount code, SA add-player, SA reopen stamps the squad); the fee skips paid players, and `POST /api/coaches/payments/resubmit` relocks with nothing new to pay. Edit My Score shows one edit fewer than allowed ("2 of 2"); kept marks show two decimals.
+- **Player teams per level** (`cafdb7f`): `GET /api/players/teams?level=` returns only teams entered in a meet at that level; the team step and dashboard picker send it.
+- **Senior Judge restores edits** (`0396858`): `PUT /api/judge/scores/:scoreId/players/:playerId/restore-edits` gives a used-up seat its 3 edits back (own panel only; 409 while edits are left or once final/locked).
+- **Entries Excel, lots ZIP, late lots** (`5d3877d`): SA Teams tab "Download entries (Excel)" (one row per paid team; `services/export/entries-lots-export.service.js`); Lots page "Download all lots (ZIP)" (Admin + SA, one sheet per type/gender/age group, Team Lot | Team). A team or athlete added after a draw gets the next lots after the highest drawn, in arrival order — derived on every read in `performance-order.service`, so Lots page, judges and ZIP agree; a redraw renumbers.
+- **Entries per age group + gender** (`c7ed6fd`): Admin dashboard and SA overview show Paid / Not paid / total per age group + gender. Paid = in `paidEntries`; teams paid before that field count all players paid.
+- **Replacement takes a paid place** (`68b9caa`): a team pays for PLACES. A player removed after payment leaves a paid place the next new player takes free (no apparatus difference charged); on payment/resubmit the vacated entry moves to the newcomer; only places nobody took show as non-refundable. Server `payment.config` and Web `competitionFee.js` kept in step (sync test).
+- **Invite-only meets** (`221eddb`): State, National and International meets accept a coach only if invited (`Competition.invitedCoaches`, `utils/competition/coach-invite.util.js`) or already entered; both registration endpoints 403 otherwise, and the coach paper form follows; the walk-in desk is exempt. `GET/PUT /api/admin/invited-coaches` and `/api/superadmin/invited-coaches?competitionId`. Web: `components/admin/InvitedCoachesPanel.jsx` on the Teams tab.
+- **Desk bulk Excel import** (`071235b`): MKXL2 template, one Players sheet (CSV too). `POST /api/desk/excel/preview` (writes nothing), `/start` (re-checks the fingerprint, 409 `PREVIEW_CHANGED`), `/report` (.xlsx, no passwords). Re-uploads map as "Already mapped"; an existing coach's sheet passwords are ignored; one summary mail per coach. See [modules/walk-in-desk.md](walk-in-desk.md) and `docs/walk-in-excel-bulk-import/PLAN.md`.
+- **₹0 meets** (`215c8a0`): Razorpay refuses a ₹0 order, so `resubmitPaidTeam` also takes a never-paid team whose total is ₹0 inside the registration window; Coach Payment and the desk pay step (v1 + v2) route to it.

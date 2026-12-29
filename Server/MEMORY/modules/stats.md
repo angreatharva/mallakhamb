@@ -10,8 +10,8 @@ covers:
   - src/migrations/013_judge_slip_authors.js
 read_when: "touching the profile Stats tabs, the admin Fairness board, what counts as a published mark, or judge-slip authorship"
 depends_on: [07-SCORING-ENGINE, modules/public, modules/scoring]
-verified_against_commit: 4201319
-last_verified: 2026-10-30
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 # Stats and judge fairness (2026-10-26/27, `fe904cc` + `dc1b1e8`)
@@ -51,3 +51,7 @@ described by seat ("Judge 2"). The public feed strips slip authorship.
 - `utils/stats/slip-attribution.util`: `buildSeatIndex`, `resolveSlipAuthor`.
 
 Owner decisions and the full plan: `docs/archive/stats-plan.md`.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Comp II/III per-athlete lock** (`e66aa16`): the Scorer and Time Keeper get only the tapped finalist. The Scorer's Lock & Submit in II/III sets `playerScores.scorerLocked` on that row only; saves refuse writes to a locked row, published results count it as locked (`utils/scoring/published-score.util.js`), every admin unlock clears it. Comp I keeps the per-apparatus lock.

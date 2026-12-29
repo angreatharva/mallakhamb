@@ -7,8 +7,8 @@ covers:
   - src/pages/judge/stopwatchPalette.js
 read_when: "changing the Time Keeper's stopwatch, how a stopped time reaches the Scorer's sheet, or the 60/90 s beeps"
 depends_on: [06-SCREENS/judge-scoring, 06-SCREENS/scorer-scoring, 09-REALTIME, SHARED-CONTRACTS]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## What it is
@@ -95,3 +95,10 @@ the `CompetitionLockBanner`.
 
 - The list follows the category's running order and re-sorts live
   (`useRunningOrder`).
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Custom age groups** (`efc9a24`): `Competition.customAgeGroups` (name, age range on 31 Dec, Boys/Girls/both); every entry/score/seat/order/tie-break/final stores the stable `Custom…` key. One write path: `utils/data/custom-age-groups.util`; keys validated by `AGE_GROUP_PATTERN`; a group with entries cannot be removed; admins may switch groups but not define them. Web: rows on the competition form; pickers via `getFilteredAgeGroups`, labels via `ageGroupLabel`.
+- **No time deduction under 60 s** (`e38b7ec`, user rule 2026-12-12): only over 90 s is deducted. One rule function per stack (`getTimeDeductionForTime` server, `calculateTimeDeduction` web); Scorer sheet, admin scoring, Time Keeper note and stopwatch red state follow it. `scripts/fixUnder60TimeDeduction.js` repairs old rows (dry run by default; `--apply` needs a meet and a backup file; writes by `_id`).
+- **Time Keeper pauses** (`8bfee13`): the stopwatch sends pause count + paused seconds with the time; the socket handler checks they are whole numbers and relays them; the Scorer row shows an amber 'Paused x2 - 7 s' tag. Not saved.
+- **Comp II/III per-athlete lock** (`e66aa16`): the Scorer and Time Keeper get only the tapped finalist. The Scorer's Lock & Submit in II/III sets `playerScores.scorerLocked` on that row only; saves refuse writes to a locked row, published results count it as locked (`utils/scoring/published-score.util.js`), every admin unlock clears it. Comp I keeps the per-apparatus lock.

@@ -4,8 +4,8 @@ covers:
   - src/pages/admin/AdminTeams.jsx
 read_when: "changing the team browser/viewer screen"
 depends_on: [08-API-INTEGRATION]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## What it is
@@ -53,3 +53,8 @@ applied gender/ageGroup filters for consistency (`:229`).
 ## Since the last pass (2026-11-11, against `f5465b4`)
 
 - Search above the team list.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Entries Excel, lots ZIP, late lots** (`5d3877d`): SA Teams tab "Download entries (Excel)" (one row per paid team; `services/export/entries-lots-export.service.js`); Lots page "Download all lots (ZIP)" (Admin + SA, one sheet per type/gender/age group, Team Lot | Team). A team or athlete added after a draw gets the next lots after the highest drawn, in arrival order — derived on every read in `performance-order.service`, so Lots page, judges and ZIP agree; a redraw renumbers.
+- **Invite-only meets** (`221eddb`): State, National and International meets accept a coach only if invited (`Competition.invitedCoaches`, `utils/competition/coach-invite.util.js`) or already entered; both registration endpoints 403 otherwise, and the coach paper form follows; the walk-in desk is exempt. `GET/PUT /api/admin/invited-coaches` and `/api/superadmin/invited-coaches?competitionId`. Web: `components/admin/InvitedCoachesPanel.jsx` on the Teams tab.

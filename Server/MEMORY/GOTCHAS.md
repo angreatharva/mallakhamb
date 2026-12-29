@@ -232,3 +232,13 @@ auto-join and explicit join/leave). Full suite green: 57 suites / 720 tests.
   first, or the lock comes back 400.
 
 - **2026-11-21 cleanup:** `docs/system-handbook.md`, `docs/deployment-guide.md`, `docs/migration-guide.md`, the raw `docs/perf-*.json` snapshots and `scripts/migrate-superadmin-role.js` were deleted (stale or one-off).
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **State, National and International meets are invite-only** (`221eddb`). A seeder or e2e step that registers squads there must invite the coach first (`PUT /api/superadmin/invited-coaches`), or registration answers 403. The nightly chain broke on this until `5579135`.
+- **Competition II/III lock per athlete, not per apparatus** (`e66aa16`). Anything that asks "is this published/locked?" must also read `playerScores.scorerLocked`; `verifySeed` read II/III as unpublished until it did.
+- **Razorpay refuses a ₹0 order.** A free meet (or a reopened team with nothing new to pay) must go through `resubmitPaidTeam`, never a checkout (`215c8a0`).
+- **`scoreBreakdown` has non-zero schema defaults** (Combination 1.60). An absent row must write a zero breakdown, and display fallbacks must ignore the breakdown on absent rows (`2610dbf`).
+- **A label like "Under 16" can be both a COP group and a custom group.** Resolve COP only when that COP group is offered for the row's gender, else the custom group with that label (`9cc4962`).
+- **Time deduction is 0 under 60 s** since 2026-12-12 (`e38b7ec`). Rows saved earlier may carry the old under-60 deduction; `scripts/fixUnder60TimeDeduction.js` repairs them (dry run by default).
+- **Late lots are derived on read** (`5d3877d`): never store a late team's lot; a redraw renumbers everyone.

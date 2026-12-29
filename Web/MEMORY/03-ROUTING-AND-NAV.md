@@ -9,8 +9,8 @@ covers:
   - src/pages/superadmin/SuperAdminDashboard.jsx
 read_when: "adding a route, a new role screen, or investigating why a URL doesn't render what you expect"
 depends_on: [10-AUTH-AND-SECURITY, 04-STATE-MANAGEMENT]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## §3.4 resolved: `UnifiedLogin`/`UnifiedDashboard` are the real implementations
@@ -225,3 +225,8 @@ visit to `/judge/select-level` all land on `/judge/dashboard`, which renders
   bar no longer carries them, so the overflow fold never sends all thirteen
   into the menu. Below 1024px they stay in the menu. A fixed header publishes
   its height as `--shell-header-h`; `UnifiedDashboard`'s `<main>` pads by it.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Coach paper form flag** (`b4b9003`): `VITE_COACH_PAPER_FORM=1` (Web `config/features.js`) gates the button, `/coach/paper-form` route and chunk; `COACH_PAPER_FORM_ENABLED=true` gates `/api/coaches/paper-form/*` (404 when unset). The admin walk-in desk is never flagged.
+- **Participation certificates** (`3e84f52`): models `CertificateTemplate/Meet/Issue/Email`; upload → one-page PDF with fields detected from the text layer; one certificate per (meet, player) once a non-absent score is public, data from the ENTRY, frozen; reconciler + debounced nudge on score writes + 5-min heartbeat; pdf-lib rendering, ZIP ≤ 200; public `/api/public/certificates` + QR; Email coaches desk on the email ledger; `CERTIFICATES_MODE live|dry-run|off`. See [modules/certificates.md](../../Server/MEMORY/modules/certificates.md).

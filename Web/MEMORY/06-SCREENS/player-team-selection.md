@@ -4,8 +4,8 @@ covers:
   - src/pages/player/PlayerTeamSelection.jsx
 read_when: "changing how a player joins a team, or investigating why the team list shows squads from other meets"
 depends_on: [08-API-INTEGRATION, 03-ROUTING-AND-NAV]
-verified_against_commit: 4201319
-last_verified: 2026-10-30
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## What it is
@@ -101,3 +101,7 @@ correct even though the list shown is too broad.
 - Team is **final per level** (`f8773b0`): a level that already has a team is
   skipped/read-only, a new choice warns that it is final, join-team sends the
   level, 409 `TEAM_FINAL_AT_LEVEL` is shown — [superadmin-player-teams.md](superadmin-player-teams.md).
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Player teams per level** (`cafdb7f`): `GET /api/players/teams?level=` returns only teams entered in a meet at that level; the team step and dashboard picker send it.

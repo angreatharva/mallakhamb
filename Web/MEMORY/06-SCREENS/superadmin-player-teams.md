@@ -7,8 +7,8 @@ covers:
   - src/utils/competition/ageEligibility.js
 read_when: "changing the Super Admin Players tab, the coach paper-form scan, a player's team at a level, or the COP age rule on the client"
 depends_on: [06-SCREENS/walk-in-desk, 06-SCREENS/player-team-selection, SHARED-CONTRACTS]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## Team per level (owner rule 2026-10-28, `docs/archive/team-per-level-plan.md`)
@@ -46,3 +46,7 @@ and `utils/data/age-eligibility.util`. The coach dashboard shows the server's
 ## Since the last pass (2026-11-11, against `f5465b4`)
 
 - The team/competition `<select>`s are now `SearchSelect`.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Custom groups allow play-up** (`681cf99`, owner 2026-12-05): a player may enter any custom group whose upper age is ≥ theirs; `minAge` no longer refuses anyone. Server `utils/data/age-eligibility.util.js` and Web `utils/competition/ageEligibility.js` changed together.

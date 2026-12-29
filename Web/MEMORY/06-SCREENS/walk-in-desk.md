@@ -7,8 +7,8 @@ covers:
   - src/utils/payment/razorpay.js
 read_when: "changing the walk-in desk (Admin/Super Admin dashboard tab 'Walk-in'), its photo upload, review grid, payment or slip"
 depends_on: [08-API-INTEGRATION, SHARED-CONTRACTS, 06-SCREENS/unified-dashboard]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 # Walk-in desk (2026-10)
@@ -79,3 +79,12 @@ OCR off (`deskAPI.ocrStatus()`) → manual entry only; the desk still works.
 ## Since the last pass (2026-11-11, against `f5465b4`)
 
 - The competition and team pickers are `SearchSelect`.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Custom age groups** (`efc9a24`): `Competition.customAgeGroups` (name, age range on 31 Dec, Boys/Girls/both); every entry/score/seat/order/tie-break/final stores the stable `Custom…` key. One write path: `utils/data/custom-age-groups.util`; keys validated by `AGE_GROUP_PATTERN`; a group with entries cannot be removed; admins may switch groups but not define them. Web: rows on the competition form; pickers via `getFilteredAgeGroups`, labels via `ageGroupLabel`.
+- **Desk pricing of reopened teams** (`3b38b46`): `WalkInService.view()` passes `paidEntries`; with nothing new to pay the desk offers `POST /api/desk/drafts/:id/payment/resubmit` instead of a ₹0 checkout.
+- **Walk-in desk v2** (`3f1b45c`): Competition → Coach & team → Team status → Players → Payment → Slip. A submitted team can be unlocked at the desk (Super Admin, or an Admin of that meet) with a reason in History; one reopen rule in `services/registration/team-reopen.service` serves Fix and the desk. Players tab: Scan / Excel (exceljs template + reader) / Register player (no email, coach default password). Late fee per new player.
+- **Custom groups allow play-up** (`681cf99`, owner 2026-12-05): a player may enter any custom group whose upper age is ≥ theirs; `minAge` no longer refuses anyone. Server `utils/data/age-eligibility.util.js` and Web `utils/competition/ageEligibility.js` changed together.
+- **Desk bulk Excel import** (`071235b`): MKXL2 template, one Players sheet (CSV too). `POST /api/desk/excel/preview` (writes nothing), `/start` (re-checks the fingerprint, 409 `PREVIEW_CHANGED`), `/report` (.xlsx, no passwords). Re-uploads map as "Already mapped"; an existing coach's sheet passwords are ignored; one summary mail per coach. See [modules/walk-in-desk.md](../../../Server/MEMORY/modules/walk-in-desk.md) and `docs/walk-in-excel-bulk-import/PLAN.md`.
+- **₹0 meets** (`215c8a0`): Razorpay refuses a ₹0 order, so `resubmitPaidTeam` also takes a never-paid team whose total is ₹0 inside the registration window; Coach Payment and the desk pay step (v1 + v2) route to it.

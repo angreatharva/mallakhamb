@@ -1,6 +1,6 @@
 # Player — complete role guide
 
-> Mallakhamb India competition platform · reference for athletes and their parents · up to date with `master` on 11 Nov 2026.
+> Mallakhamb Competition platform · reference for athletes and their parents · up to date with `master` on 22 Dec 2026.
 > Related guides: [Coach](../coach/README.md) · [Judge](../judge/README.md) · [Admin](../admin/README.md) · [Super Admin](../superadmin/README.md) · [All roles](../README.md)
 
 ## 1. Who a Player is
@@ -15,7 +15,8 @@ The **coach** enters players in competitions, chooses their age group and appara
 ## 2. Before you sign in (open to everyone)
 
 - **Home page** (`/`): about the sport, the three apparatus (Pole, Hanging, Rope), the 60–90 s routine timer, the judging panel, a practice score slip ("Demo · nothing is saved"), and **Log in or register** cards for Player, Coach, Judge and Admin.
-- **Live scores** (`/scores`): pick competition → gender → age group → competition type → apparatus. You see each athlete's rank, name, team, time, final score and **Score breakdown (average)** (Difficulty, Combination, Execution, Originality, deductions). The **Team Championship** view ranks teams, and the **Finals** view shows Competition II/III.
+- **Live scores** (`/scores`): pick competition → gender → age group → competition type → apparatus. You see each athlete's rank, name, team, time, final score and **Score breakdown (average)** (Difficulty, Combination, Execution, Originality, deductions). The **Team Championship** view ranks teams, **Overall Team Championship** ranks teams across every age group for Boys or Girls, and the **Finals** view shows Competition II/III. An absent athlete shows 0 in the breakdown.
+- **Certificates** (`/certificates`): pick a competition (then team, gender, age group or apparatus) and download your participation certificate. You get one per competition once one of your scores is published. The venue's QR poster opens the same page.
 
 ## 3. Getting an account
 
@@ -55,7 +56,7 @@ If your coach registered you (or you were registered at the competition's walk-i
 
 1. Home page → **Player** → **Log in** (`/player/login`).
 2. Enter your **email or Player ID**, and your password → **Sign In**.
-3. Choose your **level**: District, Zonal, State, National, International, University or DSO.
+3. Choose your **level**: District, Zonal, State, National, International, University, DSO or Schools.
 4. **Choose your team** for that level, the first time only (section 5).
 5. **Choose the competition**. Players always choose it, even if there is only one.
 6. Your **dashboard** opens.
@@ -70,7 +71,7 @@ If your coach registered you (or you were registered at the competition's walk-i
 - You can be on different teams at different levels (for example your club at District, your state team at State).
 - To fix a mistake, ask the organisers; only the Super Admin can change it.
 
-**Joining:** on **Select your team**, search for your coach's team by name, description or coach, and tap it (**JOIN**). After joining, your **coach** must still enter you in an age group with your apparatus. Until then, your age group shows "Not assigned".
+**Joining:** on **Select your team**, search for your coach's team by name, description or coach, and tap it (**JOIN**). Only teams entered in a competition at the level you chose are listed. After joining, your **coach** must still enter you in an age group with your apparatus. Until then, your age group shows "Not assigned".
 
 ## 6. Your dashboard (`/player/dashboard`)
 
@@ -83,7 +84,7 @@ If your coach registered you (or you were registered at the competition's walk-i
 | Profile information | Full name, email, date of birth, gender, team. |
 | Team information | Team name, age group, status. |
 | Qualified for the finals | Your Competition II/III places, once the organisers finalize the finals. |
-| My performance & scores | Live: one tab per competition type you're in. For each apparatus: your rank ("Rank #1 out of 5 competitors"), a **YOU** row, and your score. Tap it for the **Score breakdown (average)**. |
+| My performance & scores | Live: one tab per competition type you're in. For each apparatus: your rank ("Rank #1 out of 5 competitors") — your **placing in the whole category**, every team counted — a **YOU** row, and your score. Tap it for the **Score breakdown (average)**. |
 
 A score appears once the judging panel has finalized it and the Scorer has locked the sheet. Before that: "No finalized scores found for you in this competition yet."
 
@@ -105,9 +106,9 @@ Open it from the account menu: **My profile**, **Change password** or **Update e
 
 ## 8. Rules you should know
 
-- **Age group:** your age on **31 December of the competition's year**. "Under N" includes N. You may play in your own age group or any higher one. Boys: Under 10, Under 12, Under 14, Under 18, Above 18. Girls: Under 10, Under 12, Under 14, Under 16, Above 16.
+- **Age group:** your age on **31 December of the competition's year**. "Under N" includes N. You may play in your own age group or any higher one. Boys: Under 10, Under 12, Under 14, Under 18, Above 18. Girls: Under 10, Under 12, Under 14, Under 16, Above 16. A competition may add its own custom groups; the same rule applies (any group whose upper age is at or above yours).
 - **Apparatus:** Pole, Hanging and Rope for boys; Pole and Rope for girls (Hanging isn't offered to girls). Each apparatus is judged and ranked separately.
-- **Routine time:** 60–90 seconds. Time outside the window costs 0.20–0.50.
+- **Routine time:** 60–90 seconds. Only time **over 90 s** costs 0.20–0.50; a shorter routine is not deducted.
 - **Competition types:**
   - **I**: Team Championship & Qualifier. Your coach enters you.
   - **II**: All Round Individual Final, one per gender ("All ages"). The top 2 of every age group by the total over every apparatus.

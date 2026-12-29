@@ -5,8 +5,8 @@ covers:
   - playwright.config.js
 read_when: "running ANY e2e/seed/audit npm script, or before pointing E2E_BASE_URL/E2E_API_URL at anything other than localhost"
 depends_on: [SHARED-CONTRACTS, 11-SCORING-CLIENT]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## Read this before running anything in `e2e/`
@@ -286,3 +286,8 @@ the new Home (`9814afa`). All read-only. Results and run commands:
   screen walk-throughs. See Server `13-SCRIPTS-AND-OPS.md`.
 - `.claude/launch.json`: `api-sa-check` and `api-scorer-check` are APIs on
   throw-away local database clones used for browser checks.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Schools level** (`55a9063`): new `schools` level in server `config/competition-levels.js` and Web `utils/competition/levels.js` (8 levels now).
+- **E2E desk bulk import** (`4eb251b`): `seedDeskV2.js` section 7 exercises preview / 409 / confirm / re-upload; the walk-in-desk browser spec fills MKXL2.

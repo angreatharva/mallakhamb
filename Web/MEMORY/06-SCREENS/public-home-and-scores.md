@@ -6,8 +6,8 @@ covers:
   - src/pages/public/PublicScores.jsx
 read_when: "changing the public landing page or the public results viewer"
 depends_on: [07-COMPONENTS, 05-DESIGN-SYSTEM]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## `Home.jsx` — the landing page (rebuilt 2026-10-06, `9814afa`)
@@ -133,3 +133,13 @@ search-yields-nothing sub-state within results ("No players found for
 - Upright screens use the tall outpainted hero (`China-Main-tall.jpg`),
   chosen by orientation at render. Preloads are split by orientation.
   `npm run audit:home` gives 41 devices, 0 problems.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Home on phones** (`953f9d4`): upright phones get a stage-photo first screen (70%) + Live scores and role grid (30%); bigger phone text boost.
+- **Brand** (`2d8210b`): "Mallakhamb Competition" replaces "Mallakhamb India" in title, Open Graph, schema.org, wordmark, hero and footer.
+- **Participation certificates** (`3e84f52`): models `CertificateTemplate/Meet/Issue/Email`; upload → one-page PDF with fields detected from the text layer; one certificate per (meet, player) once a non-absent score is public, data from the ENTRY, frozen; reconciler + debounced nudge on score writes + 5-min heartbeat; pdf-lib rendering, ZIP ≤ 200; public `/api/public/certificates` + QR; Email coaches desk on the email ledger; `CERTIFICATES_MODE live|dry-run|off`. See [modules/certificates.md](../../../Server/MEMORY/modules/certificates.md).
+- **Tidy-up** (`32d7600`): public Finals tab no longer crashes on first render (skeleton); COP Rules buttons + PDF modal removed from the judge slip; Combination subtotal yellow until 1.60 then green; Certificates removed from the home masthead.
+- **Overall Team Championship** (`a18c46e`, `53e915e`, `3c01e63`): `GET /api/public/overall-team-championship?competitionId&gender`; engine `rankOverallTeamChampionship` built on `scoreTeam` (`utils/scoring/team-championship.util.js`). A slot = one age group × one Comp I apparatus of that gender; best 3 (4-player team) or best 5 (6-player) per slot, summed. Teams complete in every slot rank above short ones; "Provisional" while any entered athlete awaits a published score. Shown and ranked to two decimals. Web: `components/scores/OverallTeamChampionshipBoard.jsx`, new tab on PublicScores.
+- **No time deduction under 60 s** (`e38b7ec`, user rule 2026-12-12): only over 90 s is deducted. One rule function per stack (`getTimeDeductionForTime` server, `calculateTimeDeduction` web); Scorer sheet, admin scoring, Time Keeper note and stopwatch red state follow it. `scripts/fixUnder60TimeDeduction.js` repairs old rows (dry run by default; `--apply` needs a meet and a backup file; writes by `_id`).
+- **Absent breakdown** (`2610dbf`): marking absent writes a zero `scoreBreakdown`, and the three breakdown fallbacks (Web PerformancePanel, ResponsiveRankings, PlayerRankingBoard) ignore it for absent rows — the schema default gave Combination 1.60.

@@ -4,8 +4,8 @@ covers:
   - src/pages/admin/AdminJudges.jsx
 read_when: "changing judge panel staffing/assignment UI"
 depends_on: [08-API-INTEGRATION, SHARED-CONTRACTS, 03-ROUTING-AND-NAV]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## What it is
@@ -109,3 +109,8 @@ offering one the meet doesn't run would seat a panel nobody is judged by.
 ## Since the last pass (2026-11-11, against `f5465b4`)
 
 - Judge levels: International, National, State, District.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Competition II judges** (`743ec2d`): a seat's unique keys include `competitionTypes`, so a Comp II panel sits beside the Comp I/III panel on the same apparatus with different people. `saveJudges` matches an existing seat of the SAME competition type. Finals tab: a finalized Comp II final has "Seat judges" (opens the Judges tab pre-filled).
+- **Custom age groups** (`efc9a24`): `Competition.customAgeGroups` (name, age range on 31 Dec, Boys/Girls/both); every entry/score/seat/order/tie-break/final stores the stable `Custom…` key. One write path: `utils/data/custom-age-groups.util`; keys validated by `AGE_GROUP_PATTERN`; a group with entries cannot be removed; admins may switch groups but not define them. Web: rows on the competition form; pickers via `getFilteredAgeGroups`, labels via `ageGroupLabel`.

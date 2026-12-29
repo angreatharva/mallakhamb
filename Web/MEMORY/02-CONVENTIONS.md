@@ -5,8 +5,8 @@ covers:
   - eslint-rules/**
 read_when: "adding a new file, wondering why lint is warning about a color/spacing literal, or setting up a new test/e2e file's lint scope"
 depends_on: [05-DESIGN-SYSTEM]
-verified_against_commit: 06891b5
-last_verified: 2026-10-18
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## Import alias: `@/` → `src/`
@@ -120,3 +120,7 @@ project actually gates changes.
   check [05-DESIGN-SYSTEM.md](05-DESIGN-SYSTEM.md) first — the rule's
   internal token copy is known-incomplete for colors, and the
   suggestion engine can only recommend what it knows about.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Participation certificates** (`3e84f52`): models `CertificateTemplate/Meet/Issue/Email`; upload → one-page PDF with fields detected from the text layer; one certificate per (meet, player) once a non-absent score is public, data from the ENTRY, frozen; reconciler + debounced nudge on score writes + 5-min heartbeat; pdf-lib rendering, ZIP ≤ 200; public `/api/public/certificates` + QR; Email coaches desk on the email ledger; `CERTIFICATES_MODE live|dry-run|off`. See [modules/certificates.md](../../Server/MEMORY/modules/certificates.md).

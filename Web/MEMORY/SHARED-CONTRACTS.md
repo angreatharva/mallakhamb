@@ -10,8 +10,8 @@ covers:
   - src/utils/competition/levels.js
 read_when: "changing ANY scoring math, fee/late-fee math, the competition-lock boundary, apparatus-shape reading, or panel-size logic on either stack — this is the file that tells you the other stack exists"
 depends_on: [11-SCORING-CLIENT]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## Why this doc exists
@@ -330,3 +330,14 @@ New duplicated pairs:
 - Seven competition levels (`levels.js` ↔ `competition-levels.js`).
 - The judge certification levels.
 - The `X-User-Type` header names the role cookie.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Finals and reopened teams** (`80f2927`, migration 018). Competition II is one "All ages" final per gender again: top 2 of every age group by the sum of all apparatus, no team cap (Comp III unchanged: top 10 per apparatus + age group, max 2 per team). `Competition.perAgeGroupFinals` keeps started per-age finals readable. Finals run player-wise: `PerformanceOrder.athleteOrder` is one flat order; `PUT /lots/players` without `teamId` re-sequences it; team orders are refused for II/III. `registeredTeams.paidEntries` records who paid (Razorpay verify, discount code, SA add-player, SA reopen stamps the squad); the fee skips paid players, and `POST /api/coaches/payments/resubmit` relocks with nothing new to pay. Edit My Score shows one edit fewer than allowed ("2 of 2"); kept marks show two decimals.
+- **Non-refundable removed players** (`10e7f4c`): `competitionFee.paidButRemoved(players, paidEntries)` → `{count, amount}`; CoachPayment shows a 'Removed after payment … not refunded' row; a removed player re-added is not charged again.
+- **Custom group names** (`0625fa4`): a custom name clashes with a COP name only for a ticked gender that runs that COP bracket (Boys-only 'Under 16' is allowed).
+- **Custom groups allow play-up** (`681cf99`, owner 2026-12-05): a player may enter any custom group whose upper age is ≥ theirs; `minAge` no longer refuses anyone. Server `utils/data/age-eligibility.util.js` and Web `utils/competition/ageEligibility.js` changed together.
+- **Replacement takes a paid place** (`68b9caa`): a team pays for PLACES. A player removed after payment leaves a paid place the next new player takes free (no apparatus difference charged); on payment/resubmit the vacated entry moves to the newcomer; only places nobody took show as non-refundable. Server `payment.config` and Web `competitionFee.js` kept in step (sync test).
+- **Judge marks never wiped; exact tolerance** (`2dd751e`, F1–F6): Edit My Score never opens a blank slip when the panel read fails; Final Submit locks the server-held marks and is refused while a seated judge has no mark; a gap exactly equal to the tolerance is within it (compared in thousandths, both stacks); a slip must total the sum of its marks, 0–10, no negative marks or fractional counts; re-sending the same slip does not use an edit.
+- **No time deduction under 60 s** (`e38b7ec`, user rule 2026-12-12): only over 90 s is deducted. One rule function per stack (`getTimeDeductionForTime` server, `calculateTimeDeduction` web); Scorer sheet, admin scoring, Time Keeper note and stopwatch red state follow it. `scripts/fixUnder60TimeDeduction.js` repairs old rows (dry run by default; `--apply` needs a meet and a backup file; writes by `_id`).
+- **Schools level** (`55a9063`): new `schools` level in server `config/competition-levels.js` and Web `utils/competition/levels.js` (8 levels now).

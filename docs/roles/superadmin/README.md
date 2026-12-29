@@ -1,6 +1,6 @@
 # Super Admin — complete role guide
 
-> Mallakhamb India competition platform · reference for the platform owner · up to date with `master` on 11 Nov 2026.
+> Mallakhamb Competition platform · reference for the platform owner · up to date with `master` on 22 Dec 2026.
 > Related guides: [Admin](../admin/README.md) · [Coach](../coach/README.md) · [Player](../player/README.md) · [Judge](../judge/README.md) · [All roles](../README.md)
 
 ## 1. Who the Super Admin is
@@ -33,7 +33,11 @@ The Super Admin is **the owner of the platform**. There is **exactly one** Super
 | --- | --- |
 | Create, edit, delete and restore competitions | Management → Competitions, Fix → Restore |
 | Set fees, the fee window, team size, competition types, apparatus per gender and age groups | Competition form |
-| Change the competition level (District, Zonal, State, National, International, University, DSO) | Competition form |
+| Change the competition level (District, Zonal, State, National, International, University, DSO, Schools) | Competition form |
+| Add a meet's own **custom age groups** | Competition form |
+| Upload and verify **certificate templates**; switch certificates on per meet | Certificates tab |
+| Set the daily **email limit** and reserve | Help Desk → Email limit |
+| Download a meet's **entries** as Excel | Teams tab |
 | Add, edit and delete Admins; assign or remove Admins on a competition | Management → Admins, **Manage Admins** |
 | Re-activate a coach who was deactivated before the "coaches stay active" rule | Management → Coaches → **Activate** |
 | Add a player to a team, with payment, even after the fee deadline | Management → Add Player |
@@ -50,19 +54,21 @@ The Super Admin is **the owner of the platform**. There is **exactly one** Super
 
 | Tab | Purpose |
 | --- | --- |
-| **Overview** | Totals: admins, coaches, teams, competitions. **Competition stats** gives a participation breakdown for all competitions or for one (teams, participants, boys and girls teams, totals, active competitions). |
+| **Overview** | Totals: admins, coaches, teams, competitions. **Competition stats** gives a participation breakdown for all competitions or for one (teams, participants, boys and girls teams, totals, active competitions); with one competition chosen, a table of **players per age group and gender** with Paid / Not paid. |
 | **Management** | Competitions · Admins · Coaches · Add Player (section 5). |
-| **Teams** | Pick competition → gender → age group. Shows every entered team and its athletes; **View Details** gives the coach, contact details and each athlete's age group, date of birth and apparatus. |
-| **Lots** | Draw lots and set the running order (same as Admin, see the [Admin guide](../admin/README.md#lots)). |
+| **Teams** | Pick competition → gender → age group. Shows every entered team and its athletes; **View Details** gives the coach, contact details and each athlete's age group, date of birth and apparatus. **Download entries (Excel)**: one row per paid team with coach, phone, paid players per Boys/Girls age group, totals, amount and date paid. State, National and International meets also show **Invited coaches** (see the [Admin guide](../admin/README.md#teams)). |
+| **Lots** | Draw lots, set the running order, **Download all lots (ZIP)** (same as Admin, see the [Admin guide](../admin/README.md#lots)). |
 | **Scores** | Score sheets, Individual and Team Rankings, lucky-draw recording, unlock for judges, restore edits (see the [Admin guide](../admin/README.md#scores); [demo GIF](../media/superadmin-unlock-and-restore-edits.gif)). |
 | **Finals** | Competition II/III qualifiers, Finalize, and **Reopen** (Super Admin only). |
 | **Judges** | Staff the judging panels (see the [Admin guide](../admin/README.md#judges)). |
 | **Fairness** | Judge-fairness board for any competition (see the [Admin guide](../admin/README.md#fairness)). |
 | **Transactions** | Every payment for a competition. |
 | **Players** | A player's team at each level (section 6). |
-| **Walk-in** | Competition-day registration from a paper form (see the [Admin guide](../admin/README.md#walk-in)). On the Super Admin's desk the competition list includes every meet whose fee window is open. |
+| **Walk-in** | Competition-day registration from a paper form (see the [Admin guide](../admin/README.md#walk-in)). On the Super Admin's desk the competition list includes every meet whose fee window is open. Includes **Import teams from Excel**. |
 | **Fix** | The correction tools (section 7). |
 | **History** | The record of every change (section 8). |
+| **Help Desk** | Password-reset codes when email is down, temporary passwords, email changes, and the daily **Email limit** form (see the [Admin guide](../admin/README.md#help-desk)). Covers every account except the owner's. |
+| **Certificates** | Templates (upload a PDF/PNG/JPEG, check the detected fields, verify), per-meet settings, the issued certificates, the QR poster, and the **Email coaches** desk (see the [Admin guide](../admin/README.md#certificates)). |
 
 Above every team or competition list there is a **search box**, on every tab.
 
@@ -77,7 +83,7 @@ The table shows: name, types, level, place, per-player fee, fee window, dates, s
 | Field | Required | Meaning |
 | --- | --- | --- |
 | Competition name | Yes | Shown everywhere. Seeded meets may share a name, which is why pickers also show the place and level. |
-| Level | Yes | District, Zonal, State, National, International, University or DSO. Users choose a level first after signing in. |
+| Level | Yes | District, Zonal, State, National, International, University, DSO or Schools. Users choose a level first after signing in. **State, National and International meets are invite-only for coaches** (invite them on the Teams tab). |
 | Place, Year | Place yes | |
 | Competition opening date | No | Coaches can't pay before it. It must be before the start date. Leave it blank to open payment at once. |
 | Last date to pay fees | No | The last day the base fee alone is accepted. It must be before the start date. |
@@ -88,10 +94,11 @@ The table shows: name, types, level, place, per-player fee, fee window, dates, s
 | Max team size per age group | Yes | 4 (best 3 count in the Team Championship) or 6 (best 5 count). This also caps how many athletes a team can enter per gender and age group. |
 | Competition types & apparatus | Yes | Tick Competition I, II and/or III. Under each one, tick the apparatus **for Male and for Female**. Hanging Mallakhamb is never offered to girls. Each ticked type needs at least one apparatus. |
 | Age groups | Yes | Tick Male and/or Female per age group, or use **Select All** (it selects only valid pairs). |
+| Custom age groups | No | The meet's own groups beside the COP ones: a name, an age range on 31 Dec (either end may be open), for Boys, Girls or both. A name may match a COP group only for a gender that doesn't run that COP group. A group that has entries can't be removed. |
 | Assign admins | Yes on create | Tick one or more admins. |
 | Description | No | |
 
-**Age rule.** A player's age is their age on **31 December of the year the competition starts**. "Under N" includes N, and a player may play in their own age group or any higher one. You don't choose this per competition.
+**Age rule.** A player's age is their age on **31 December of the year the competition starts**. "Under N" includes N, and a player may play in their own age group or any higher one. You don't choose this per competition. Custom age groups follow the same play-up rule: a player may enter any custom group whose upper age is at or above theirs (owner, 2026-12-05).
 
 **Delete** asks for confirmation. A deleted competition is **soft-deleted**: you can bring it back from **Fix → Restore**, giving a reason.
 
@@ -134,7 +141,7 @@ Every Fix action asks for a **reason of at least 5 characters**, which History k
 | **Accounts** | Search players, coaches, judges and admins. Edit the name, email, phone, date of birth, gender and guardian. **Issue a new Player ID.** **Reset password**: a temporary password is shown **once**; hand it over yourself. **Sign out everywhere.** **Deactivate / reactivate**: never a coach and never the owner. A date-of-birth or gender fix lists the squad entries the age rule no longer allows, and moves the unscored ones to the lowest open age group. |
 | **Teams & coaches** | Rename a team (undoable), delete or restore it. **Change coach**: the new coach takes over the team and every competition entry, and the old coach either stays as a **co-coach** or is removed. You can also remove a co-coach. |
 | **Move a player** | Preview first, then move the player in **one step**: they leave the old team's squads and join the new team's squads in the same age group and on the same apparatus (an entry is created if the new team had none). Their team at that level is corrected, score rows move with them, and finals are recalculated. A full squad needs an explicit override. |
-| **Scores** | Every scored performance of a meet, **finished meets included**. Edit each judge's slip sections (or the judge's total where there is no slip), the time and the deductions. The **final score is always recalculated** by the scoring engine; you never type it. Rankings follow. A Competition I fix re-runs that category's finals, but **reports** finals that are already finalized or started instead of reshuffling them. Open score screens update live. |
+| **Scores** | Every scored performance of a meet, **finished meets included**. Edit each judge's slip sections (or the judge's total where there is no slip), the time and the deductions. The **final score is always recalculated** by the scoring engine; you never type it. Rankings follow. A Competition I fix re-runs that category's finals, but **reports** finals that are already finalized or started instead of reshuffling them. Open score screens update live. **Unlock for judges** (with a reason, recorded in History) reopens one athlete for the panel. A **Team** picker narrows the list. |
 | **Entries & payments** | For each competition and team: add an athlete; change their gender, age group or apparatus; remove an athlete who has no scores. The age rule and squad limit apply unless you give an explicit override (recorded). You can also correct the registration's submitted or payment status, and **record money paid or refunded outside the app** as a ledger line. Refunds are negative, and this never contacts Razorpay. |
 | **Restore** | Bring back deleted competitions. |
 
@@ -147,7 +154,8 @@ A coach's squad locks once the fees are paid. To let them change it:
 3. Everyone in the squad at that moment is recorded as **paid**. The coach's Save Team / Add Player / Pay Fees buttons open again.
 4. The coach adds players and presses **Pay Fees**: the players already paid read **Paid**, and only the new players are charged (with the late fee if it applies). If nobody new was added, the button reads **Submit Team — Nothing New to Pay** and nothing is charged.
 
-5. **Entry fees are non-refundable** (owner, 2026-11-18). If the coach **removes** paid players, nothing is refunded and nothing is charged: the payment page shows a **Removed after payment (N players · Non-refundable entry fee) — ₹X not refunded** row, and the total stays ₹0 unless someone new was added. A removed player added back later is not charged again. A refund is only ever a Super Admin decision, recorded under **Record money paid or refunded outside the app**.
+5. **A team pays for places** (2026-12-09). A player removed after payment leaves a paid place, and the next new player takes it free: swapping 2 paid players and adding 1 costs one fee, not three.
+6. **Entry fees are non-refundable** (owner, 2026-11-18). If the coach **removes** paid players and nobody takes their places, nothing is refunded and nothing is charged: the payment page shows a **Removed after payment (N players · Non-refundable entry fee) — ₹X not refunded** row, and the total stays ₹0 unless someone new was added. A removed player added back later is not charged again. A refund is only ever a Super Admin decision, recorded under **Record money paid or refunded outside the app**.
 
 Worked example (₹100 per player): 4 players paid ₹400 → reopen, add 1 → the coach pays **₹100** (total paid ₹500) → reopen, remove 2 → the coach pays **₹0**, and ₹200 shows as non-refundable.
 
@@ -173,6 +181,7 @@ At **23:59 UTC on the end date** a competition becomes read-only for admins, jud
 ### 9.2 Fees and payment
 - Fees are per athlete: the base fee plus apparatus add-ons, plus the late fee after the deadline.
 - Coaches can pay only inside the fee window: not before the opening date, and not after the end date.
+- A **free meet** (base fee ₹0) is submitted without Razorpay: the coach (or the desk) presses **Submit**, inside the fee window.
 - The coaches' **discount code** gives 100 % off and skips Razorpay entirely (a ₹0 transaction). It is set on the server, and only coaches can use it.
 - Razorpay verify checks the order notes and refuses a payment id that was already used.
 
@@ -182,6 +191,10 @@ At **23:59 UTC on the end date** a competition becomes read-only for admins, jud
 - The Scorer can't Lock & Submit until the Senior Judge has marked **every** athlete on the sheet.
 - Ties follow COP §1.12. Ties that remain go to a **physical lucky draw**, whose order an admin or you record in Scores → Individual Rankings. The software never draws at random.
 - Team Championship (Competition I): per apparatus, the best 3 (team size 4) or best 5 (team size 6) scores are summed.
+- **Overall Team Championship** (public results, Boys / Girls): every age group × Competition I apparatus the gender competes on, each counting the best 3 or 5, summed. Teams with enough published scores in every slot rank above short teams. Shown to two decimals; "Provisional" until every entered athlete has a published score.
+- **Time:** only time over 90 s is deducted; under 60 s is not (user rule 2026-12-12).
+- **Absent:** the Senior Judge or Scorer can mark an athlete absent (0.00, final). An absent score never qualifies for a final and does not earn a certificate.
+- In Competition II and III the Scorer's Lock & Submit locks **one athlete**, not the whole apparatus.
 
 ### 9.4 Finals
 Competition II is one **"All ages"** final per gender: the **top 2 of every age group** by the sum of their Competition I scores on every apparatus, with no team cap (owner, 2026-11-17); once finalized, **Seat judges** on its card seats its own panel (category "All ages"). A meet where a per-age-group Competition II final had already started keeps that shape. Competition III is the top 10 per gender, age group and apparatus, with at most 2 from one team. Nobody is entered until a final is **finalized**. Only the Super Admin can **Reopen** a finalized final, and only before its first score.

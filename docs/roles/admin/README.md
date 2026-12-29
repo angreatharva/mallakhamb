@@ -1,6 +1,6 @@
 # Admin — complete role guide
 
-> Mallakhamb India competition platform · reference for competition organisers · up to date with `master` on 11 Nov 2026.
+> Mallakhamb Competition platform · reference for competition organisers · up to date with `master` on 22 Dec 2026.
 > Related guides: [Super Admin](../superadmin/README.md) · [Coach](../coach/README.md) · [Player](../player/README.md) · [Judge](../judge/README.md) · [All roles](../README.md)
 
 ## 1. Who an Admin is
@@ -17,7 +17,7 @@ An Admin **runs the competitions the Super Admin assigns to them**: staffing jud
 | --- | --- | --- |
 | Account | Usually created by the Super Admin (Management → Admins → **Add Admin**) | A self-registration page exists at `/admin/register` (full name, email, password of at least 12 characters with upper case, lower case and a number). It isn't linked from the home page, and the account sees nothing until the Super Admin assigns it to a competition. |
 | Sign in | Home page → **Admin** → **Log in** (`/admin/login`) | Email + password. |
-| Choose your level | `/admin/select-level` | Seven cards: District, Zonal, State, National, International, University, DSO. Each counts only **your** competitions ("Counting…" while it loads). |
+| Choose your level | `/admin/select-level` | Eight cards: District, Zonal, State, National, International, University, DSO, Schools. Each counts only **your** competitions ("Counting…" while it loads). |
 | Choose your arena | `/admin/select-competition` | Pick the competition. If it is the only one at that level, it opens directly ("Opening <name>…"). |
 | Dashboard | `/admin/dashboard` | |
 | Forgot password | **Forgot password?** | A 6-digit code is emailed to you; enter it, then set a new password. |
@@ -43,21 +43,27 @@ An Admin **runs the competitions the Super Admin assigns to them**: staffing jud
 | See the judge **Fairness** board | ✔ own competitions |
 | Register a walk-in team at the desk | ✔ own competitions with an open fee window |
 | Read payments (**Transactions**) | ✔ |
+| **Invite coaches** to a State, National or International meet | ✔ own competitions |
+| **Download all lots** (ZIP of Excel sheets) | ✔ own competitions |
+| **Help Desk**: read password-reset codes, give a temporary password, change an email | ✔ players, coaches and judges of own competitions |
+| **Certificates**: participation certificates for own competitions, Email coaches desk | ✔ |
 | Create, edit or delete a competition; set fees, team size or dates | ✘ |
 | Manage admins or coaches; Players, Fix, History tabs | ✘ |
 | Change anything after the competition's end date | ✘ (only the Super Admin can) |
 
 ## 4. Dashboard tabs
 
-`/admin/dashboard/<tab>`. Tabs that don't fit in the bar fold into the menu.
+`/admin/dashboard/<tab>`. On laptops the tabs sit on their own row under the bar; on phones they are in the menu.
 
 <a id="dashboard"></a>
 ### Dashboard
-The competition card (name, place, level, dates, status) and an overview: total teams, total participants, boys teams, girls teams, total boys, total girls.
+The competition card (name, place, level, dates, status) and an overview: total teams, total participants, boys teams, girls teams, total boys, total girls. Below it, a table of **players per age group and gender** with **Paid**, **Not paid** and a total row.
 
 <a id="teams"></a>
 ### Teams
-Pick **Gender** and **Age group**; the teams load ("Showing Female — Above 16 (5 teams)"). Each card shows the team, coach name and email, and number of players. **View Details** opens the coach, phone, registration date, status and every athlete (gender, age group, date of birth, email, apparatus). This tab is **read-only**; changes to squads are made by the coach before payment, or by the Super Admin.
+Pick **Gender** and **Age group**; the teams load ("Showing Female — Above 16 (5 teams)"). Each card shows the team, coach name and email, and number of players. **View Details** opens the coach, phone, registration date, status and every athlete (gender, age group, date of birth, email, apparatus). Squads are read-only here; changes are made by the coach before payment, or by the Super Admin.
+
+**Invited coaches** (State, National and International meets only, owner rule 2026-12-14): these meets are **invite-only**. A coach sees and enters one only if you (or the Super Admin) invited them here, or if their team is already entered. Search a coach and **Invite**; **Remove** takes them off the list. Each change saves at once. The walk-in desk is itself an invitation and needs no entry here.
 
 <a id="lots"></a>
 ### Lots — running order
@@ -66,6 +72,10 @@ Pick **Gender** and **Age group**; the teams load ("Showing Female — Above 16 
 3. A stamp reads "Lots drawn <date, time> by <you>". The button becomes **Redraw Lots** (use it after withdrawals).
 4. Drag a team by its grip to change the order; its lot number stays with it. The athlete icon opens **Athlete order**, which you drag the same way. Dragging pauses while the search box is in use.
 5. **Save Order**. Every change goes live to that panel's judges. The panel's Senior Judge or Scorer can also adjust the order on competition day.
+
+**Download all lots (ZIP)** gives one Excel sheet per competition type, gender and age group: Team Lot | Team, in lot order (a final lists the athlete's lot and team). A category with no draw says so.
+
+**Late teams** (entered at the desk after the draw) get the next lots after the highest drawn one, in the order they arrived; the same goes for an athlete added to a drawn team or a late finalist. **Redraw** renumbers everyone.
 
 One running order serves every apparatus of a category. For finals, draw the lots once the final is finalized. **A final (Competition II / III) runs player by player, not team by team**: Draw Lots gives every finalist one place in a single list, whatever their team, and you drag athletes, not teams.
 
@@ -148,15 +158,37 @@ The judge-fairness board for your competitions. It counts only published marks.
 
 <a id="walk-in"></a>
 ### Walk-in — competition-day registration desk
-A coach arrives with a filled paper form and leaves registered, entered, paid, and holding a slip of Player IDs. The desk has five steps:
+A coach arrives with a filled paper form (or a spreadsheet) and leaves registered, entered, paid, and holding a slip of Player IDs. The desk has six steps:
 
 1. **Competition**: only your meets whose fee window is open. **Print form** downloads the blank form, one PDF that works for every competition. Unfinished drafts for the meet are listed so you can resume them.
 2. **Coach & team**: search the coach by name, phone, email or team, or use **Register new coach**. **The coach types their own passwords** (their account password and their default player password); you never need them. Then choose or create the team.
-3. **Form**: photograph each page (flat, well lit, all four corner squares in view). The form reader fills the rows, and every row stays editable. Rows in **red** are what the server would refuse. Fields read with low confidence are flagged. Ages follow the COP rule, and the age-group list starts at the child's own group. If a child may already exist, choose **use this player** (their existing Player ID) or **a different child**. Tick the guardian consent, then **Submit**. If the form reader is off, enter rows by hand.
-4. **Payment**: the coach pays through Razorpay on their own phone (UPI) or by card, or uses the discount code. The payment is recorded with you as **recorded by**.
-5. **Slip**: lists the Player IDs; print it or save it as text. It contains **no passwords**; players use the coach's default player password.
+3. **Team status**: a team that has already submitted and paid is shown with its squad. **Unlock** it (with a reason, recorded in History) to add players; the coach then pays only for the players added now.
+4. **Players**, three tabs:
+   - **Scan form**: photograph each page (flat, well lit, all four corner squares in view). The form reader fills the rows, and every row stays editable. Rows in **red** are what the server would refuse; low-confidence fields are flagged. Ages follow the COP rule. If a child may already exist, choose **use this player** (their existing Player ID) or **a different child**. A ticked apparatus the meet does not run can be unticked.
+   - **Excel**: download the template, fill it, upload it. Rows go through the same review; uploading the same file again adds nobody twice.
+   - **Register player**: type one player (no email needed); they sign in with the coach's default player password.
+   Tick the guardian consent, then **Submit**.
+5. **Payment**: entry fees for the new players (plus the late fee per new player after the fee deadline). The coach pays through Razorpay on their own phone (UPI) or by card, or uses the discount code. **A free meet (₹0 fee)** or a reopened team with nobody new to pay for shows **Submit entry** instead of a checkout. The payment is recorded with you as **recorded by**.
+6. **Slip**: lists the Player IDs; print it or save it as text. It contains **no passwords**.
+
+**Import teams from Excel** (many teams at once, 2026-12-16): one sheet, one row per player, with the team, the coach (name, email, phone, passwords), the player's name, date of birth, gender, and optionally age group and apparatus. CSV works too.
+- **Preview** saves nothing. Per team it shows a new or existing coach (or lookalikes to choose from), the team and entry state, which rows are **Already mapped**, new, need a check or won't import, and the expected fee. **Download report** saves the preview as Excel (no passwords).
+- **Start import** creates or reuses each coach, team and form and adds the importable rows. If the sheet changed since the preview you are asked to preview again. A submitted team waits for **Unlock**; other teams still import.
+- An existing coach's passwords in the sheet are ignored. Each coach gets one email listing their new Player IDs.
+- After import, open each team from the list to pay and print its slip.
 
 A player's team is final at each level, so the desk can never take a child another team holds at that level.
+
+<a id="help-desk"></a>
+### Help Desk — password help without email
+On a meet day Gmail's daily limit can stop reset codes arriving. The **Help Desk** lists recent password-reset and email-change codes for the players, coaches and judges of your competitions (never an admin), refreshed every 15 s, with the code shown inline. A banner shows when the daily email limit is reached and when it frees up.
+- **New code**: makes a fresh code without emailing it.
+- **Temporary password** and **Change email**: each needs a reason and is recorded in History.
+- Codes disappear once used, replaced, burnt by wrong guesses, or expired.
+
+<a id="certificates"></a>
+### Certificates — participation certificates
+Each athlete gets **one** certificate per meet as soon as one of their scores is published (not absent), with the gender, age group and apparatus from their entry. Anyone can find and download them on the public **Certificates** page (`/certificates`) or by the QR poster. **Email coaches** sends coaches their teams' certificates: it shows the day's email allowance first, sends what fits, and **Continue** sends the rest later. Templates are set up by the Super Admin.
 
 ## 5. Your profile
 
@@ -169,7 +201,9 @@ A player's team is final at each level, so the desk can never take a child anoth
 
 - **End-date lock:** at 23:59 UTC on the competition's end date, everything in it becomes read-only for you, the judges, coaches and players. Ask the Super Admin for any later change.
 - **When a score is published:** after the Senior Judge's **Final Submit** and the Scorer's (or your) **Lock & Submit**. The Scorer can't lock until the Senior Judge has marked every athlete on the sheet.
-- **Time window:** a routine runs 60–90 s. Time outside the window is deducted: 1–3 s → 0.20, 4–5 s → 0.30, 6–9 s → 0.40, 10 s or more → 0.50.
+- **Time:** only time **over 90 s** is deducted: 1–3 s over → 0.20, 4–5 s → 0.30, 6–9 s → 0.40, 10 s or more → 0.50. A routine shorter than 60 s is **not** deducted (user rule 2026-12-12).
+- **Absent athletes:** the Senior Judge or the Scorer can mark an athlete who did not perform **Absent**: 0.00 for every judge, final score 0, finalized. Unlocking that athlete for the judges clears the absence.
+- **Competition II and III lock per athlete:** the Scorer's Lock & Submit locks only the finalist on the sheet, so teammates who haven't performed stay open. Your Unlock clears it.
 - **Team size** (4 or 6) and the **COP age rule** (age on 31 Dec of the competition year) are enforced on every squad entry.
 - **A player's team is final per level.** Only the Super Admin can correct it.
 

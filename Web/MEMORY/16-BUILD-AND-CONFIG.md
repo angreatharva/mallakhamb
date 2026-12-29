@@ -8,8 +8,8 @@ covers:
   - .env_example
 read_when: "changing build output, env vars, chunking, or wondering whether there's a CI pipeline"
 depends_on: [02-CONVENTIONS]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## There is no CI pipeline in this repository
@@ -181,3 +181,8 @@ above, not specific to that one variable.
 - `vite.config.js` adds the `mallakhamb-production-csp` plugin (build only).
 - The stale-chunk reload uses `vite:preloadError` (see
   [01-ARCHITECTURE.md](01-ARCHITECTURE.md)).
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Coach paper form flag** (`b4b9003`): `VITE_COACH_PAPER_FORM=1` (Web `config/features.js`) gates the button, `/coach/paper-form` route and chunk; `COACH_PAPER_FORM_ENABLED=true` gates `/api/coaches/paper-form/*` (404 when unset). The admin walk-in desk is never flagged.
+- **Participation certificates** (`3e84f52`): models `CertificateTemplate/Meet/Issue/Email`; upload → one-page PDF with fields detected from the text layer; one certificate per (meet, player) once a non-absent score is public, data from the ENTRY, frozen; reconciler + debounced nudge on score writes + 5-min heartbeat; pdf-lib rendering, ZIP ≤ 200; public `/api/public/certificates` + QR; Email coaches desk on the email ledger; `CERTIFICATES_MODE live|dry-run|off`. See [modules/certificates.md](../../Server/MEMORY/modules/certificates.md).

@@ -4,8 +4,8 @@ covers:
   - src/pages/judge/JudgeScoring.jsx
 read_when: "changing the judge's COP slip form, the HIGH-W1 dispatcher, or slip autosave"
 depends_on: [06-SCREENS/judge-shared, 06-SCREENS/judge-panel-data-hook, SHARED-CONTRACTS, 09-REALTIME]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## What it is
@@ -170,3 +170,11 @@ average/mismatch analysis happens only after navigating to
 - The seat comes from the category's panel on the server. Restore waits for
   it.
 - On a finished meet the slip is read-only (`SlipReadOnly`).
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Execution typing** (`e0f0ed3`): digits without a point read as d.dd (220 → 2.20, 010 → 0.10), a single digit is a whole mark, at most 3 digits. `DecimalInput` has an opt-in `impliedDecimal`; other mark fields are unchanged.
+- **Mark Absent** (`a5fdcff`): `markAbsent` on save-score (Senior Judge or admin; Scorer from `6319e65`; Judges 1-4 get 403) writes one row: every mark 0.00, time 0, no deductions, final 0, finalized, `Score.playerScores.isAbsent`. Later slips/Scorer/admin saves cannot change it; an athlete already final must be unlocked first. A whole-sheet unlock keeps absent rows final; the per-athlete "Unlock for judges" clears the absence. Absent athletes never qualify for a final.
+- **Judge slip routing** (`8d7dc55`): a session naming a player always opens the slip, even for a Senior Judge whose primary seat is Scorer.
+- **Tidy-up** (`32d7600`): public Finals tab no longer crashes on first render (skeleton); COP Rules buttons + PDF modal removed from the judge slip; Combination subtotal yellow until 1.60 then green; Certificates removed from the home masthead.
+- **Judge marks never wiped; exact tolerance** (`2dd751e`, F1–F6): Edit My Score never opens a blank slip when the panel read fails; Final Submit locks the server-held marks and is refused while a seated judge has no mark; a gap exactly equal to the tolerance is within it (compared in thousandths, both stacks); a slip must total the sum of its marks, 0–10, no negative marks or fractional counts; re-sending the same slip does not use an edit.

@@ -4,8 +4,8 @@ covers:
   - src/pages/admin/AdminTransactions.jsx
 read_when: "changing the payment/transactions viewer"
 depends_on: [07-COMPONENTS, 12-RESPONSIVE]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## What it is
@@ -71,3 +71,7 @@ Razorpay Payment ID, Players (opens a modal), Amount, Status.
 ## Since the last pass (2026-11-11, against `f5465b4`)
 
 - Search above the transactions list.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Custom age groups** (`efc9a24`): `Competition.customAgeGroups` (name, age range on 31 Dec, Boys/Girls/both); every entry/score/seat/order/tie-break/final stores the stable `Custom…` key. One write path: `utils/data/custom-age-groups.util`; keys validated by `AGE_GROUP_PATTERN`; a group with entries cannot be removed; admins may switch groups but not define them. Web: rows on the competition form; pickers via `getFilteredAgeGroups`, labels via `ageGroupLabel`.

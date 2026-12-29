@@ -4,8 +4,8 @@ covers:
   - src/pages/admin/AdminScoring.jsx
 read_when: "changing the admin/superadmin live score-entry screen"
 depends_on: [SHARED-CONTRACTS, 11-SCORING-CLIENT, 09-REALTIME, 04-STATE-MANAGEMENT]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## What it is
@@ -120,3 +120,7 @@ project — see [01-ARCHITECTURE.md](../01-ARCHITECTURE.md)).
   `competitionId` in the navigation state; this screen uses
   `sheetCompetitionId = state.competitionId || currentCompetition?._id`
   everywhere it used `currentCompetition._id`. Admins were never affected.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **No time deduction under 60 s** (`e38b7ec`, user rule 2026-12-12): only over 90 s is deducted. One rule function per stack (`getTimeDeductionForTime` server, `calculateTimeDeduction` web); Scorer sheet, admin scoring, Time Keeper note and stopwatch red state follow it. `scripts/fixUnder60TimeDeduction.js` repairs old rows (dry run by default; `--apply` needs a meet and a backup file; writes by `_id`).

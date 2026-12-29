@@ -370,3 +370,11 @@ your own machine.
   `paymentStatus`). Lock on either signal.
 
 - **2026-11-21 cleanup:** deleted `docs/web-guide.md` and `docs/CSP_NONCE_INTEGRATION.md` (both stale, see above), `src/utils/ui/cn.js` + the `clsx`/`tailwind-merge` packages, and the unused barrels `components/responsive/index.js` and `components/design-system/accessibility/index.js` (import the files directly). `docs/RESPONSIVE_UIUX_{PLAN,REPORT}.md` moved to `docs/archive/`. Mentions of the deleted docs above are history.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **`overflow:hidden` on a filters panel clips dropdown popovers** (`2d758cc`): the last select on the mobile Filters panel showed one option.
+- **An all-on multi-toggle filter inverts the first click** (`decb4c0`): clicking Rope turned Rope off. Filters that pick one thing are single-choice now.
+- **Fee rules live on both stacks** (Web `utils/scoring/competitionFee.js` ↔ Server `config/payment.config.js`): paid places, replacements and removed players (`68b9caa`, `10e7f4c`) are pinned by `competitionFeeSync.test`; change both or the coach sees a price the server will not charge.
+- **Age eligibility lives on both stacks** (Web `utils/competition/ageEligibility.js` ↔ Server `utils/data/age-eligibility.util.js`); custom groups are play-up since `681cf99`.
+- **Rank shown to a coach or player is the server's category placing**, never a rank among teammates (`decb4c0`).

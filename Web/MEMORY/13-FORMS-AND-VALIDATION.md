@@ -8,8 +8,8 @@ covers:
   - src/components/superadmin/AddPlayerForm.jsx
 read_when: "adding a form, changing password/phone/name validation rules, or wondering why two forms validate the same field differently"
 depends_on: [07-COMPONENTS]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## The headline finding: `zodResolver` is never used, anywhere
@@ -218,3 +218,7 @@ manually and inline rather than through a shared helper.
   District. A legacy `Club` stays visible on the profile until changed.
 - Owner corrections ask for a reason of at least 5 characters through the
   shared `ReasonDialog` (`SuperAdminHistory.jsx`).
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Custom age groups** (`efc9a24`): `Competition.customAgeGroups` (name, age range on 31 Dec, Boys/Girls/both); every entry/score/seat/order/tie-break/final stores the stable `Custom…` key. One write path: `utils/data/custom-age-groups.util`; keys validated by `AGE_GROUP_PATTERN`; a group with entries cannot be removed; admins may switch groups but not define them. Web: rows on the competition form; pickers via `getFilteredAgeGroups`, labels via `ageGroupLabel`.

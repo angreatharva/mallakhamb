@@ -7,8 +7,8 @@ covers:
   - src/utils/ordering/performanceOrder.js
 read_when: "changing the judge slip, Panel Review, the mismatch/tolerance modals, the Senior Judge override modal, or the running-order/lot screens"
 depends_on: [SHARED-CONTRACTS]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## Scope of this doc vs. SHARED-CONTRACTS.md
@@ -272,3 +272,8 @@ stop appearing on screen.
 - The Scorer's Lock & Submit needs a Senior Judge mark above 0 on every
   athlete (`athletesAwaitingSeniorJudge`, `pages/judge/scorerRows.js`). Until
   then the Scorer can only save drafts.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Judge marks never wiped; exact tolerance** (`2dd751e`, F1–F6): Edit My Score never opens a blank slip when the panel read fails; Final Submit locks the server-held marks and is refused while a seated judge has no mark; a gap exactly equal to the tolerance is within it (compared in thousandths, both stacks); a slip must total the sum of its marks, 0–10, no negative marks or fractional counts; re-sending the same slip does not use an edit.
+- **No time deduction under 60 s** (`e38b7ec`, user rule 2026-12-12): only over 90 s is deducted. One rule function per stack (`getTimeDeductionForTime` server, `calculateTimeDeduction` web); Scorer sheet, admin scoring, Time Keeper note and stopwatch red state follow it. `scripts/fixUnder60TimeDeduction.js` repairs old rows (dry run by default; `--apply` needs a meet and a backup file; writes by `_id`).

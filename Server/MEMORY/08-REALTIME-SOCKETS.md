@@ -5,8 +5,8 @@ covers:
   - src/utils/data/scoring-room.util.js
 read_when: "adding/changing a socket event, debugging a broadcast that doesn't arrive, or touching room membership/authorization"
 depends_on: [06-AUTH-AND-SECURITY, 07-SCORING-ENGINE]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 > **Updated 2026-09-23 (follow-up pass, same commit lineage).** The
@@ -260,3 +260,7 @@ the points below still stand.)
 - Handshake: the origin is checked, inactive accounts are refused, and
   `auth.userType` is forwarded as `x-user-type` so the socket reads the
   right role's cookie.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Time Keeper pauses** (`8bfee13`): the stopwatch sends pause count + paused seconds with the time; the socket handler checks they are whole numbers and relays them; the Scorer row shows an amber 'Paused x2 - 7 s' tag. Not saved.

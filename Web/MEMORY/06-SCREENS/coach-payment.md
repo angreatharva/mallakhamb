@@ -4,8 +4,8 @@ covers:
   - src/pages/coach/CoachPayment.jsx
 read_when: "changing ANY part of the payment flow — Razorpay integration or the discount-code bypass"
 depends_on: [SHARED-CONTRACTS, 08-API-INTEGRATION, 06-SCREENS/coach-dashboard]
-verified_against_commit: ff89ca5
-last_verified: 2026-10-21
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## What it is — the highest-stakes screen in the coach flow
@@ -159,3 +159,8 @@ A team the Super Admin reopened carries `team.paidEntries` (`[{player, amount, p
   (`loadRazorpayScript`, `RAZORPAY_THEME`), shared with the walk-in desk's
   payment step. Behaviour unchanged. See
   [walk-in-desk.md](walk-in-desk.md).
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Replacement takes a paid place** (`68b9caa`): a team pays for PLACES. A player removed after payment leaves a paid place the next new player takes free (no apparatus difference charged); on payment/resubmit the vacated entry moves to the newcomer; only places nobody took show as non-refundable. Server `payment.config` and Web `competitionFee.js` kept in step (sync test).
+- **₹0 meets** (`215c8a0`): Razorpay refuses a ₹0 order, so `resubmitPaidTeam` also takes a never-paid team whose total is ₹0 inside the registration window; Coach Payment and the desk pay step (v1 + v2) route to it.

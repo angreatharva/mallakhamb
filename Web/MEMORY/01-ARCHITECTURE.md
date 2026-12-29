@@ -6,8 +6,8 @@ covers:
   - index.html
 read_when: "first orientation in this codebase, or touching the app shell (provider order, navbar visibility, toast placement)"
 depends_on: [04-STATE-MANAGEMENT, 03-ROUTING-AND-NAV]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## What this is
@@ -197,3 +197,8 @@ viewport before any specific route has rendered.
 - In every build, the `ErrorBoundary` "Technical details" now shows the error
   and the first lines of the component stack. Production strips console
   calls, so this is the only crash trace.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Brand** (`2d8210b`): "Mallakhamb Competition" replaces "Mallakhamb India" in title, Open Graph, schema.org, wordmark, hero and footer.
+- **Participation certificates** (`3e84f52`): models `CertificateTemplate/Meet/Issue/Email`; upload → one-page PDF with fields detected from the text layer; one certificate per (meet, player) once a non-absent score is public, data from the ENTRY, frozen; reconciler + debounced nudge on score writes + 5-min heartbeat; pdf-lib rendering, ZIP ≤ 200; public `/api/public/certificates` + QR; Email coaches desk on the email ledger; `CERTIFICATES_MODE live|dry-run|off`. See [modules/certificates.md](../../Server/MEMORY/modules/certificates.md).

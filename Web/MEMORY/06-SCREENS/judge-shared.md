@@ -4,8 +4,8 @@ covers:
   - src/pages/judge/judgeShared.jsx
 read_when: "changing the breakdown shape, the mismatch/tolerance modals, the Senior Judge override modal, the judge header, or seeing sideways scroll on a judge page"
 depends_on: [11-SCORING-CLIENT, SHARED-CONTRACTS]
-verified_against_commit: 06891b5
-last_verified: 2026-10-18
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## What it is
@@ -127,3 +127,9 @@ tabular figures, phone tabs with the 3px rule.
   `MismatchModal`/`ToleranceModal` precedent of a separate dialog with
   role-asymmetric visibility, rather than folding it into an existing
   modal.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Execution typing** (`e0f0ed3`): digits without a point read as d.dd (220 → 2.20, 010 → 0.10), a single digit is a whole mark, at most 3 digits. `DecimalInput` has an opt-in `impliedDecimal`; other mark fields are unchanged.
+- **Finals and reopened teams** (`80f2927`, migration 018). Competition II is one "All ages" final per gender again: top 2 of every age group by the sum of all apparatus, no team cap (Comp III unchanged: top 10 per apparatus + age group, max 2 per team). `Competition.perAgeGroupFinals` keeps started per-age finals readable. Finals run player-wise: `PerformanceOrder.athleteOrder` is one flat order; `PUT /lots/players` without `teamId` re-sequences it; team orders are refused for II/III. `registeredTeams.paidEntries` records who paid (Razorpay verify, discount code, SA add-player, SA reopen stamps the squad); the fee skips paid players, and `POST /api/coaches/payments/resubmit` relocks with nothing new to pay. Edit My Score shows one edit fewer than allowed ("2 of 2"); kept marks show two decimals.
+- **Originality popup** (`f0ac384`): when a judge awards the Originality bonus the other side of the panel is told first (Senior Judge about panel awards, panel judges about the Senior's, the Scorer about all), each with a summary strip that reopens it. Order: Originality → mismatch → tolerance; never blocks Final Submit / Lock & Submit. A saved slip's Originality reads stored `bonusScore`.

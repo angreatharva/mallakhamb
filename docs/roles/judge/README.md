@@ -1,6 +1,6 @@
 # Judge — complete role guide
 
-> Mallakhamb India competition platform · reference for every panel seat: Senior Judge, Judges 1–4, Scorer and Time Keeper · up to date with `master` on 15 Nov 2026.
+> Mallakhamb Competition platform · reference for every panel seat: Senior Judge, Judges 1–4, Scorer and Time Keeper · up to date with `master` on 22 Dec 2026.
 > Related guides: [Admin](../admin/README.md) · [Super Admin](../superadmin/README.md) · [Coach](../coach/README.md) · [Player](../player/README.md) · [All roles](../README.md)
 
 ## 1. Who a Judge is
@@ -69,8 +69,8 @@ If you hold **both Scorer and Time Keeper** in that category, **Select Your Role
 
 Tapping a team opens your screen for your seat:
 - **Senior Judge, Judges 1–4:** the team's athletes in running order, each marked not started, PARTIAL SCORE SUBMITTED, or FINALIZED with the score. Tap an athlete to open their slip.
-- **Scorer:** the team's score sheet.
-- **Time Keeper:** the stopwatch.
+- **Scorer:** the team's score sheet. In Competition II and III (individual finals) tapping a finalist opens a sheet for **that athlete only**.
+- **Time Keeper:** the stopwatch (in Competition II and III, for the tapped finalist only).
 
 The running order updates live when the Senior Judge, the Scorer or an admin changes it.
 
@@ -81,13 +81,13 @@ Each slip is out of **10.00** and has four parts. The **Final Score** at the top
 | Part | Maximum | How you mark it |
 | --- | --- | --- |
 | **Difficulty** | 3.80 | For classes A (0.20 each), B (0.40) and C (0.60), tap how many elements were performed, or use − / +. Each row shows what the class scores **against its maximum**: Competition I A 0.80, B 2.40, C 0.60; Competition II/III A 0.20, B 2.40, C 1.20. **An extra element fills one empty lower slot at that slot's value**: an extra C fills an empty B slot (0.40) or else an A slot (0.20); an extra B fills an empty A slot (0.20). Tapping the chosen number keeps it; only − clears it. |
-| **Combination** | 1.60 | The apparatus's requirements, worded as in the Code of Points. Tick each one met, or use **Select all**. |
+| **Combination** | 1.60 | The apparatus's requirements, worded as in the Code of Points. Tick each one met, or use **Select all**. The subtotal is yellow until it reaches 1.60, then green. |
 | **Execution** | 4.40 | Type the mark. Digits without a point read as d.dd, so **220 is 2.20**, 010 is 0.10 and 440 is 4.40; typing the point (2.20) works too, and a single digit is a whole mark (3 → 3.00). It rounds to one decimal, half **down** (2.05 → 2.00, 2.06 → 2.10). **At least 0.10 is required before you can submit.** |
 | **Originality** | 0.20 | **None** or **+0.20**. |
 
 **Steps**
 1. Open the athlete. The header shows the athlete, team and a **LIVE** tag (connected to the panel).
-2. Mark all four parts. **Score Summary** lists them against their maximums. **COP Rules** opens the Code of Points reference.
+2. Mark all four parts. **Score Summary** lists them against their maximums.
 3. **Submit Score**. If Execution is below 0.10, Submit looks dimmed and a tap explains why.
 4. You move to **Panel Review**.
 
@@ -100,7 +100,8 @@ Each slip is out of **10.00** and has four parts. The **Final Score** at the top
 **Every judge** (`/judge/scoring/panel-review`)
 - Progress, for example "2 / 3 judges submitted · 3-judge panel".
 - Your own slip in full. Judges 1–4 see **only their own** slip; the Senior Judge sees everyone's.
-- **Edit My Score** reopens **your own** slip to correct it. **Each judge (the Senior Judge too) can change a submitted slip up to 3 times.** The screen shows one fewer ("2 of 2 edits left", then 1, then 0); the third edit is a spare, so the button still works at "0 of 2". After it, "No edits left — ask the admin" and the button is disabled. An admin can restore your edits.
+- **Edit My Score** reopens **your own** slip to correct it. **Each judge (the Senior Judge too) can change a submitted slip up to 3 times.** The screen shows one fewer ("2 of 2 edits left", then 1, then 0); the third edit is a spare, so the button still works at "0 of 2". After it, "No edits left — ask the admin" and the button is disabled. **The Senior Judge of your panel** can give you your 3 edits back (**Unlock edits** on your card in their Panel Review, with a confirm), and so can an admin. **Edit My Score** sits on your own score card.
+- If the panel can't be read (weak signal), Edit My Score opens the slip you last saw, or says it could not load and retries. It never opens a blank slip. Sending the same slip twice (a retry or double tap) doesn't use up an edit.
 - **No judge can edit another judge's score**, not even the Senior Judge. To get a slip fixed, call that judge over.
 
 **Mismatch check**
@@ -109,7 +110,9 @@ Each slip is out of **10.00** and has four parts. The **Final Score** at the top
 - The mismatch window shows, for each judge who differs, their total and the gap, each A/B/C count that differs, and each combination requirement marked differently from the Senior Judge. Each section is red only where that judge differs.
 - The Senior Judge's button reads **Understood — Call Judges**; other judges see **Understood — Dismiss**.
 
-**Tolerance** (COP §3.4) is checked **only once there's no Difficulty or Combination mismatch**. If the Senior Judge's mark is further from the judges' execution average than the tolerance allows, a notice explains it:
+**Originality** comes first: when a judge awards the +0.20 bonus, the other side of the panel is told before any mismatch popup (the Senior Judge about any panel judge's award, a panel judge about the Senior Judge's, the Scorer about every award). A strip re-opens it. It never blocks Final Submit or Lock & Submit. The order is **Originality → mismatch → tolerance**.
+
+**Tolerance** (COP §3.4) is checked **only once there's no Difficulty or Combination mismatch**. A gap **exactly equal** to the tolerance is within it. If the Senior Judge's mark is further from the judges' execution average than the tolerance allows, a notice explains it:
 
 | Judges' average | Tolerance |
 | --- | --- |
@@ -123,14 +126,14 @@ Each slip is out of **10.00** and has four parts. The **Final Score** at the top
 After the Senior Judge acknowledges it, the button reads **Final Submit with Base Score X** (the base score is (average + Senior Judge) ÷ 2).
 
 **Senior Judge: Final Submit**
-1. Wait until every judge has submitted ("Final Submit unlocks when all N judges have submitted").
+1. Wait until every judge has submitted ("Final Submit unlocks when all N judges have submitted"). The server refuses Final Submit while any seated judge has no mark, so nobody is ever locked in as 0. It locks the marks the server holds, including a judge's latest edit.
 2. Settle any mismatch: each judge fixes their own slip with **Edit My Score**. While a mismatch remains, Final Submit stays locked.
 3. **Final Submit**. The athlete shows **FINALIZED** on every judge's screen, and the judges' totals appear on the Scorer's sheet.
 
 **Senior Judge: Mark Absent**
 - An athlete who did not perform: on their slip, under "Athlete did not perform?", tap **Mark Absent** and confirm.
 - The athlete is **0.00 for every judge**, with no time and no deduction, and is final for the whole panel: every screen shows **Absent**. No judge slip, Scorer entry or admin save changes it.
-- Only the Senior Judge sees the button, and only while the athlete is not yet final. To undo it, an Admin or the Super Admin unlocks that athlete.
+- The Senior Judge sees the button on the slip, and the **Scorer** has one under each athlete on the score sheet; both only while the athlete is not yet final. To undo it, an Admin or the Super Admin unlocks that athlete.
 
 **How the panel score is worked out**
 
@@ -150,9 +153,11 @@ The Scorer keeps one sheet per team and apparatus, and **Lock & Submit publishes
 4. Times arrive from the Time Keeper ("Time <n> s recorded for <athlete>"), and the time deduction follows.
 5. **Lock an athlete** once they've performed: the lock keeps their Time and Other deduction, so later stopwatch readings and page reloads can't change them. Tap again to unlock. Unsaved values are also kept on this device until you save.
 6. Until **every** seated judge has marked an athlete, the row reads **Waiting for marks** instead of an average.
-7. If marks break the tolerance, a popup tells you (once Difficulty and Combination agree), and a strip above the sheet re-opens it.
+7. If marks break the tolerance, a popup tells you (once Difficulty and Combination agree), and a strip above the sheet re-opens it. An **Originality** award is announced first, per athlete, with its own strip.
+   - If the Time Keeper paused the stopwatch during a routine, an amber tag under the time says how often and how long (for example **Paused x2 - 7 s**). It is a note for you; it isn't saved.
+   - **Mark Absent** under an athlete (while the Senior Judge has no mark) records an athlete who did not perform: 0.00 for every judge, final. The row then reads **Absent** and doesn't hold up Lock & Submit.
 8. Fill in the **Time Keeper** and **Scorer** names (and **Remarks** if needed).
-9. **Lock & Submit** becomes available only when **the Senior Judge has marked every athlete on the sheet**. Until then the button reads **Save Draft**, with a note naming the athletes still waiting. It also needs a time for every athlete. Confirm in **Lock & Submit Scores**. The sheet shows **LOCKED**, and the results go to the coach, the players and Live scores.
+9. **Lock & Submit** becomes available only when **the Senior Judge has marked every athlete on the sheet**. Until then the button reads **Save Draft**, with a note naming the athletes still waiting. It also needs a time for every athlete. Confirm in **Lock & Submit Scores**. The sheet shows **LOCKED**, and the results go to the coach, the players and Live scores. In **Competition II and III** Lock & Submit locks only the athlete on the sheet, so a teammate who hasn't performed yet stays open.
 
 The sheet also refuses to save when: a time is missing ("Time is required for all players. Missing for: …"); the Time Keeper or Scorer name is empty; nothing has been scored; or the competition has ended.
 
@@ -162,14 +167,14 @@ The sheet also refuses to save when: a time is missing ("Time is required for al
 
 1. Tap the team. **Timing session** shows the category, the athlete being timed, and the **Athletes** list in the live running order.
 2. Pick an athlete (or use **Next**).
-3. **Start** on the whistle. The watch counts whole seconds. Its small dial turns amber between 60 and 90 s, and red past 90 s. The device beeps once at 60 s and twice at 90 s.
-4. **Pause** holds the watch; **Stop** ends the routine. You see "Sent to the Scorer" and any deduction (for example "Deduction 0.50 · 56 s short").
+3. **Start** on the whistle. The watch counts whole seconds. Its small dial turns amber between 60 and 90 s, and red past 90 s (the only time that costs a deduction). The device beeps once at 60 s and twice at 90 s.
+4. **Pause** holds the watch; **Stop** ends the routine. You see "Sent to the Scorer" and any deduction (for example "Deduction 0.20 · 2 s over"). How often and how long you paused goes to the Scorer with the time.
 5. **Reset** clears the watch; **Next** moves on.
 6. If the connection drops: "Not connected — the time is kept here." Send it again once **LIVE** returns. A time is stored only once the Scorer's sheet receives it.
 
-**Time deductions** (60–90 s is free):
+**Time deductions** (only time over 90 s; a routine shorter than 60 s is **not** deducted since 2026-12-12):
 
-| Short of 60 s or over 90 s by | Deduction |
+| Over 90 s by | Deduction |
 | --- | --- |
 | 1–3 s | 0.20 |
 | 4–5 s | 0.30 |
@@ -214,10 +219,11 @@ Open it from the account menu (on the dashboard only; scoring screens don't show
 | Mark your own slip; edit it up to 3 times | ✔ |
 | Edit another judge's slip | ✘ |
 | Final Submit | Senior Judge only |
-| Mark an athlete Absent | Senior Judge only (before the athlete is final) |
+| Mark an athlete Absent | Senior Judge or Scorer (before the athlete is final) |
 | Set the running order | Senior Judge and Scorer only |
 | Edit Time and Other deduction; Lock & Submit | Scorer only (after the Senior Judge has marked everyone) |
-| Unlock a finalized score or restore edits | ✘ (an Admin or the Super Admin does) |
+| Unlock a finalized score | ✘ (an Admin or the Super Admin does) |
+| Restore a judge's used-up edits | Senior Judge, on their own panel (and admins) |
 | See other judges' marking insights | ✘ |
 | Change anything after the end date | ✘ |
 
@@ -229,10 +235,10 @@ Open it from the account menu (on the dashboard only; scoring screens don't show
 | No teams on the dashboard | Wrong category chosen, or no team has submitted. |
 | Submit looks dimmed | Execution is below 0.10. |
 | "Final Submit is locked — resolve the …mismatch" | Ask the judge who differs to use **Edit My Score**. |
-| Edit My Score disabled | You've used your 3 edits. Ask an admin to restore them. |
+| Edit My Score disabled | You've used your 3 edits. Ask your Senior Judge (or an admin) to restore them. |
 | **Save Draft** instead of Lock & Submit (Scorer) | The Senior Judge hasn't marked every athlete yet. |
 | "Waiting for marks" (Scorer) | A seated judge hasn't marked that athlete yet. |
 | A finalized athlete reopens | An admin unlocked it for corrections. Fix your slip; the Senior Judge then submits again. |
-| **Absent** on an athlete | The Senior Judge marked them absent: 0.00, final. Only an admin's per-athlete unlock clears it. |
+| **Absent** on an athlete | The Senior Judge or the Scorer marked them absent: 0.00, final. Only an admin's per-athlete unlock clears it. |
 
 **Competition-day tips:** check the **LIVE** tag before the first athlete, and choose the right category. Senior Judge: settle mismatches before **Final Submit**. Scorer: lock each athlete's time as soon as they've performed.

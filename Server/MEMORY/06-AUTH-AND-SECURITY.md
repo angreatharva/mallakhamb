@@ -13,8 +13,8 @@ covers:
   - src/models/JudgeAccount.js
 read_when: "changing login/token/cookie behavior, adding a role guard, touching CSRF/rate-limiting, or working on competition scope/lock enforcement"
 depends_on: [01-ARCHITECTURE, 03-DOMAIN-MODEL]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## Roles
@@ -458,3 +458,8 @@ above).
 - **Single owner.** See [modules/superadmin-corrections.md](modules/superadmin-corrections.md).
   An admin unlocks or restores edits only on sheets in their own meet; a
   superadmin can do it on every meet.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Participation certificates** (`3e84f52`): models `CertificateTemplate/Meet/Issue/Email`; upload → one-page PDF with fields detected from the text layer; one certificate per (meet, player) once a non-absent score is public, data from the ENTRY, frozen; reconciler + debounced nudge on score writes + 5-min heartbeat; pdf-lib rendering, ZIP ≤ 200; public `/api/public/certificates` + QR; Email coaches desk on the email ledger; `CERTIFICATES_MODE live|dry-run|off`. See [modules/certificates.md](modules/certificates.md).
+- **Desk bulk Excel import** (`071235b`): MKXL2 template, one Players sheet (CSV too). `POST /api/desk/excel/preview` (writes nothing), `/start` (re-checks the fingerprint, 409 `PREVIEW_CHANGED`), `/report` (.xlsx, no passwords). Re-uploads map as "Already mapped"; an existing coach's sheet passwords are ignored; one summary mail per coach. See [modules/walk-in-desk.md](modules/walk-in-desk.md) and `docs/walk-in-excel-bulk-import/PLAN.md`.

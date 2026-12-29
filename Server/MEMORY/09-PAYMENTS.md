@@ -9,8 +9,8 @@ covers:
   - src/models/Transaction.js
 read_when: "changing pricing, the Razorpay flow, the discount code, registration fee windows, or the webhook"
 depends_on: [03-DOMAIN-MODEL, 04-DATA-MODEL, modules/user-services]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## Two independent Razorpay flows, one gateway module
@@ -269,3 +269,13 @@ its job.
 - The Razorpay webhook records `paymentStatus: 'completed'` without setting
   `isSubmitted`. The coach dashboard now locks its squad buttons on either
   signal (`188ceb6f`), and the paper form returns 409 after submission.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Finals and reopened teams** (`80f2927`, migration 018). Competition II is one "All ages" final per gender again: top 2 of every age group by the sum of all apparatus, no team cap (Comp III unchanged: top 10 per apparatus + age group, max 2 per team). `Competition.perAgeGroupFinals` keeps started per-age finals readable. Finals run player-wise: `PerformanceOrder.athleteOrder` is one flat order; `PUT /lots/players` without `teamId` re-sequences it; team orders are refused for II/III. `registeredTeams.paidEntries` records who paid (Razorpay verify, discount code, SA add-player, SA reopen stamps the squad); the fee skips paid players, and `POST /api/coaches/payments/resubmit` relocks with nothing new to pay. Edit My Score shows one edit fewer than allowed ("2 of 2"); kept marks show two decimals.
+- **Desk pricing of reopened teams** (`3b38b46`): `WalkInService.view()` passes `paidEntries`; with nothing new to pay the desk offers `POST /api/desk/drafts/:id/payment/resubmit` instead of a ₹0 checkout.
+- **Non-refundable removed players** (`10e7f4c`): `competitionFee.paidButRemoved(players, paidEntries)` → `{count, amount}`; CoachPayment shows a 'Removed after payment … not refunded' row; a removed player re-added is not charged again.
+- **Entries per age group + gender** (`c7ed6fd`): Admin dashboard and SA overview show Paid / Not paid / total per age group + gender. Paid = in `paidEntries`; teams paid before that field count all players paid.
+- **Replacement takes a paid place** (`68b9caa`): a team pays for PLACES. A player removed after payment leaves a paid place the next new player takes free (no apparatus difference charged); on payment/resubmit the vacated entry moves to the newcomer; only places nobody took show as non-refundable. Server `payment.config` and Web `competitionFee.js` kept in step (sync test).
+- **Invite-only meets** (`221eddb`): State, National and International meets accept a coach only if invited (`Competition.invitedCoaches`, `utils/competition/coach-invite.util.js`) or already entered; both registration endpoints 403 otherwise, and the coach paper form follows; the walk-in desk is exempt. `GET/PUT /api/admin/invited-coaches` and `/api/superadmin/invited-coaches?competitionId`. Web: `components/admin/InvitedCoachesPanel.jsx` on the Teams tab.
+- **₹0 meets** (`215c8a0`): Razorpay refuses a ₹0 order, so `resubmitPaidTeam` also takes a never-paid team whose total is ₹0 inside the registration window; Coach Payment and the desk pay step (v1 + v2) route to it.

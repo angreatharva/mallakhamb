@@ -7,8 +7,8 @@ covers:
   - src/contexts/CompetitionContext.jsx
 read_when: "adding shared state, touching competition selection/auto-select, or debugging a session/competition mismatch"
 depends_on: [10-AUTH-AND-SECURITY, 08-API-INTEGRATION]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## No Redux/Zustand — React Context is the entire state-management story
@@ -198,3 +198,7 @@ selected.
   Both are laid back over every reload until saved.
 - **Per-role sessions.** The SPA sends `X-User-Type` from its URL, so tabs
   signed in as different roles no longer sign each other out.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Custom age groups** (`efc9a24`): `Competition.customAgeGroups` (name, age range on 31 Dec, Boys/Girls/both); every entry/score/seat/order/tie-break/final stores the stable `Custom…` key. One write path: `utils/data/custom-age-groups.util`; keys validated by `AGE_GROUP_PATTERN`; a group with entries cannot be removed; admins may switch groups but not define them. Web: rows on the competition form; pickers via `getFilteredAgeGroups`, labels via `ageGroupLabel`.

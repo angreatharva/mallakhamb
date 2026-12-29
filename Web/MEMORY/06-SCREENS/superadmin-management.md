@@ -4,8 +4,8 @@ covers:
   - src/pages/superadmin/SuperAdminManagement.jsx
 read_when: "changing any destructive superadmin action (delete competition/admin, remove admin), or the competition create/edit form"
 depends_on: [08-API-INTEGRATION, 06-SCREENS/unified-dashboard]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## What it is — and what it is NOT
@@ -163,3 +163,8 @@ a form) for assign/remove-admin-per-competition, opened via a green
 - Search above the Competitions table.
 - Correction tools moved to the new Fix and History tabs; see
   [superadmin-fix-and-history.md](superadmin-fix-and-history.md).
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Custom age groups** (`efc9a24`): `Competition.customAgeGroups` (name, age range on 31 Dec, Boys/Girls/both); every entry/score/seat/order/tie-break/final stores the stable `Custom…` key. One write path: `utils/data/custom-age-groups.util`; keys validated by `AGE_GROUP_PATTERN`; a group with entries cannot be removed; admins may switch groups but not define them. Web: rows on the competition form; pickers via `getFilteredAgeGroups`, labels via `ageGroupLabel`.
+- **Participation certificates** (`3e84f52`): models `CertificateTemplate/Meet/Issue/Email`; upload → one-page PDF with fields detected from the text layer; one certificate per (meet, player) once a non-absent score is public, data from the ENTRY, frozen; reconciler + debounced nudge on score writes + 5-min heartbeat; pdf-lib rendering, ZIP ≤ 200; public `/api/public/certificates` + QR; Email coaches desk on the email ledger; `CERTIFICATES_MODE live|dry-run|off`. See [modules/certificates.md](../../../Server/MEMORY/modules/certificates.md).

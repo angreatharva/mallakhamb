@@ -4,8 +4,8 @@ covers:
   - src/infrastructure/**
 read_when: "changing DB connection handling, index reconciliation, migrations runner internals, Redis, or graceful shutdown"
 depends_on: [01-ARCHITECTURE, 11-OBSERVABILITY, 04-DATA-MODEL]
-verified_against_commit: 06891b5
-last_verified: 2026-10-18
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## Purpose
@@ -211,3 +211,12 @@ importing the app for a test never triggers side effects.
   app's needs — only the event *logging* was confirmed by reading the code.
 - ⚠️ UNVERIFIED: `waitForInFlightRequests()`'s actual drain behavior — flagged
   as a likely functional gap in GOTCHAS.md.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Fix > Scores History + team filter** (`f0a8394`): `POST /superadmin/fix/scores/:scoreId/players/:playerId/unlock` (reason) reopens via `scoring.unlockPlayerForJudges` and records `SCORE_UNLOCKED`; the list takes `teamId`.
+- **Walk-in desk v2** (`3f1b45c`): Competition → Coach & team → Team status → Players → Payment → Slip. A submitted team can be unlocked at the desk (Super Admin, or an Admin of that meet) with a reason in History; one reopen rule in `services/registration/team-reopen.service` serves Fix and the desk. Players tab: Scan / Excel (exceljs template + reader) / Register player (no email, coach default password). Late fee per new player.
+- **Password Help Desk** (`62125dc`): `PasswordResetRequest` keeps each reset/email-change code AES-GCM encrypted (wiped on use, newer code, 5th wrong guess, cancel, expiry; TTL 7 days). `PasswordHelpdeskService` + `/api/superadmin/helpdesk/*` and `/api/admin/helpdesk/*` (list, search, new code, temporary password, change email); scope on the server (SA: all but the owner; Admin: players/coaches/judges of their meets). Flag `PASSWORD_HELPDESK_ENABLED` (default on). Web: "Help Desk" tab on SA and Admin dashboards.
+- **Participation certificates** (`3e84f52`): models `CertificateTemplate/Meet/Issue/Email`; upload → one-page PDF with fields detected from the text layer; one certificate per (meet, player) once a non-absent score is public, data from the ENTRY, frozen; reconciler + debounced nudge on score writes + 5-min heartbeat; pdf-lib rendering, ZIP ≤ 200; public `/api/public/certificates` + QR; Email coaches desk on the email ledger; `CERTIFICATES_MODE live|dry-run|off`. See [modules/certificates.md](certificates.md).
+- **Entries Excel, lots ZIP, late lots** (`5d3877d`): SA Teams tab "Download entries (Excel)" (one row per paid team; `services/export/entries-lots-export.service.js`); Lots page "Download all lots (ZIP)" (Admin + SA, one sheet per type/gender/age group, Team Lot | Team). A team or athlete added after a draw gets the next lots after the highest drawn, in arrival order — derived on every read in `performance-order.service`, so Lots page, judges and ZIP agree; a redraw renumbers.
+- **Desk bulk Excel import** (`071235b`): MKXL2 template, one Players sheet (CSV too). `POST /api/desk/excel/preview` (writes nothing), `/start` (re-checks the fingerprint, 409 `PREVIEW_CHANGED`), `/report` (.xlsx, no passwords). Re-uploads map as "Already mapped"; an existing coach's sheet passwords are ignored; one summary mail per coach. See [modules/walk-in-desk.md](walk-in-desk.md) and `docs/walk-in-excel-bulk-import/PLAN.md`.

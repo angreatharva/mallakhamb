@@ -4,8 +4,8 @@ covers:
   - src/pages/admin/AdminScores.jsx
 read_when: "changing the admin/superadmin results/rankings viewer"
 depends_on: [07-COMPONENTS, 03-ROUTING-AND-NAV]
-verified_against_commit: 06891b5
-last_verified: 2026-10-18
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## What it is
@@ -92,3 +92,7 @@ score changed) refuses with a message; reload and re-draw. See Server
 - If adding a new filter or sort to the rankings view: don't compute
   rank/tie-break client-side — trust the server's `rank` field, per the
   documented prior bug this screen was fixed to avoid.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Super Admin score sheet** (`6f4a6c3`): Scores passes the chosen competition in navigation state and the sheet uses it, so a Super Admin (no competition context) sees panel, marks, "Locked for the judges" and "Out of edits".

@@ -4,8 +4,8 @@ covers:
   - src/pages/coach/CoachDashboard.jsx
 read_when: "changing the coach's team/roster management screen"
 depends_on: [SHARED-CONTRACTS, 07-COMPONENTS, 04-STATE-MANAGEMENT]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## What it is
@@ -120,3 +120,10 @@ Re-fetched whenever `currentCompetition._id` changes (`:173-177`, from
 - Save Team, Add Player and Scan Paper Form lock when the squad is submitted
   **or** `paymentStatus` is completed. Register Player locks with them too (owner, 2026-11-19 — it used to stay open as "an account, not a squad place"); all reopen when the Super Admin reopens the team.
 - `CoCoachesPanel` lists co-coaches. Only the main coach removes one.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Participation certificates** (`3e84f52`): models `CertificateTemplate/Meet/Issue/Email`; upload → one-page PDF with fields detected from the text layer; one certificate per (meet, player) once a non-absent score is public, data from the ENTRY, frozen; reconciler + debounced nudge on score writes + 5-min heartbeat; pdf-lib rendering, ZIP ≤ 200; public `/api/public/certificates` + QR; Email coaches desk on the email ledger; `CERTIFICATES_MODE live|dry-run|off`. See [modules/certificates.md](../../../Server/MEMORY/modules/certificates.md).
+- **Invite-only meets** (`221eddb`): State, National and International meets accept a coach only if invited (`Competition.invitedCoaches`, `utils/competition/coach-invite.util.js`) or already entered; both registration endpoints 403 otherwise, and the coach paper form follows; the walk-in desk is exempt. `GET/PUT /api/admin/invited-coaches` and `/api/superadmin/invited-coaches?competitionId`. Web: `components/admin/InvitedCoachesPanel.jsx` on the Teams tab.
+- **Coach dashboard tabs** (`f7b3b6f`): Team (squad + actions) and Scores (Team Performance, finalists); tab kept in `?tab=` (replace, no Back history).
+- **Coach dashboard ranks + Stats** (`decb4c0`): Team | Scores | Stats tabs below the Team Dashboard block; Scores grouped by gender + age group with each player's placing in the whole category (fixes the player dashboard's "Rank #x out of y" too); Stats = profile Squad stats on the header's competition; apparatus filter is single-choice (All / Pole / Rope / Hanging).

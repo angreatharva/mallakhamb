@@ -11,8 +11,8 @@ covers:
   - ../ocr/**
 read_when: "touching the walk-in desk (/api/desk), the printed form, the OCR sidecar, or the COP age rule"
 depends_on: [03-DOMAIN-MODEL, 09-PAYMENTS, modules/user-services]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 Competition-day registration: an Admin or Super Admin turns a coach's filled
@@ -86,3 +86,8 @@ Plan: `docs/walk-in-desk-v2-plan.md`. GIF: `docs/roles/media/walk-in-desk-unlock
 - Re-uploading the same sheet is never an error: rows already in the entry show "Already mapped" and are skipped. Only a critical mismatch (gender, same child twice, team-level problem) stops a row or team; other teams still import.
 - An existing coach's sheet passwords are ignored (only filled if missing). Excel-created players get ONE summary mail per coach (`otpService.notifyCoachOfPlayerIds`) after submit, not one per player (`registerPlayer(..., {notify:false})`).
 - No index or migration was added on purpose (standby-first OCI deploy refuses those).
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Excel "Under 16"** (`9cc4962`): a COP label wins only when that COP group is offered for the row's gender; otherwise a custom group with the same label is used.
+- **₹0 meets** (`215c8a0`): Razorpay refuses a ₹0 order, so `resubmitPaidTeam` also takes a never-paid team whose total is ₹0 inside the registration window; Coach Payment and the desk pay step (v1 + v2) route to it.

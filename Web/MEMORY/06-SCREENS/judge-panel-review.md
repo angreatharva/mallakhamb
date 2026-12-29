@@ -4,8 +4,8 @@ covers:
   - src/pages/judge/JudgePanelReview.jsx
 read_when: "changing mismatch/tolerance resolution, the Senior Judge override flow, or Final Submit"
 depends_on: [06-SCREENS/judge-shared, 06-SCREENS/judge-panel-data-hook, SHARED-CONTRACTS]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## What it is
@@ -148,3 +148,9 @@ slip.
 - Tolerance is hidden while a D/C mismatch is open.
 - Finished meets: no edits and no Final Submit.
 - The seat is read from the server.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Panel Review** (`16180fb`, `1ccade8`): Edit My Score sits on the judge's own score card; Unlock edits uses the themed confirm and shows "2 edits" like the label.
+- **Judge marks never wiped; exact tolerance** (`2dd751e`, F1–F6): Edit My Score never opens a blank slip when the panel read fails; Final Submit locks the server-held marks and is refused while a seated judge has no mark; a gap exactly equal to the tolerance is within it (compared in thousandths, both stacks); a slip must total the sum of its marks, 0–10, no negative marks or fractional counts; re-sending the same slip does not use an edit.
+- **Originality popup** (`f0ac384`): when a judge awards the Originality bonus the other side of the panel is told first (Senior Judge about panel awards, panel judges about the Senior's, the Scorer about all), each with a summary strip that reopens it. Order: Originality → mismatch → tolerance; never blocks Final Submit / Lock & Submit. A saved slip's Originality reads stored `bonusScore`.

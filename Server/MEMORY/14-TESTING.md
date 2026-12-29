@@ -5,8 +5,8 @@ covers:
   - package.json (jest config)
 read_when: "writing a test for any layer, or figuring out where an existing test for a subsystem lives"
 depends_on: [01-ARCHITECTURE]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## Setup
@@ -221,3 +221,24 @@ local e2e chain exercises it at `prepare`.
 - Web e2e: in `score-panel` / `score-all`, each judge corrects their own
   slip, and the specs assert that tolerance stays hidden while a D/C
   mismatch is open.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- New test files since `79b0ad4` (17):
+  - `tests/integration/custom-age-groups.test.js`
+  - `tests/integration/email-send-log.test.js`
+  - `tests/integration/entries-lots-export.test.js`
+  - `tests/integration/invite-only-coaches.test.js`
+  - `tests/integration/mark-absent.test.js`
+  - `tests/integration/participation-certificates.test.js`
+  - `tests/integration/password-helpdesk.test.js`
+  - `tests/integration/walk-in-desk-v2.test.js`
+  - `tests/integration/walk-in-excel-bulk.test.js`
+  - `tests/security/superadmin-refresh.security.test.js`
+  - `tests/unit/age-gender-breakdown.test.js`
+  - `tests/unit/custom-age-groups.test.js`
+  - `tests/unit/entries-lots-export.test.js`
+  - `tests/unit/services/certificates/certificate-core.test.js`
+  - `tests/unit/services/email/email-quota.test.js`
+  - `tests/unit/services/overall-team-championship.test.js`
+  - `tests/unit/utils/coach-invite.util.test.js`

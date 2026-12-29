@@ -7,8 +7,8 @@ covers:
   - src/services/email/**
 read_when: "changing auth service internals, token/OTP mechanics, or email delivery"
 depends_on: [06-AUTH-AND-SECURITY]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 Flow-level narrative (login/refresh/logout/reset sequences, cookie
@@ -156,3 +156,10 @@ Templates: `templates/otp.template.js` (`otp.service.js:generateAndSendOTP`),
   `token-invalidation.service`, `otp.service`).
 - `login-security.util`: the per-account limits and the lockout are gated by
   `ACCOUNT_RATE_LIMIT_ENABLED` (default off).
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Super Admin refresh** (`884beba`): refresh issues the identity type (`admin`) and writes cookies under the session role (`superadmin`); logout clears the request's role cookies; the resolver also accepts legacy `superadmin` tokens. Before, every SA request 500'd after the first refresh.
+- **Password Help Desk** (`62125dc`): `PasswordResetRequest` keeps each reset/email-change code AES-GCM encrypted (wiped on use, newer code, 5th wrong guess, cancel, expiry; TTL 7 days). `PasswordHelpdeskService` + `/api/superadmin/helpdesk/*` and `/api/admin/helpdesk/*` (list, search, new code, temporary password, change email); scope on the server (SA: all but the owner; Admin: players/coaches/judges of their meets). Flag `PASSWORD_HELPDESK_ENABLED` (default on). Web: "Help Desk" tab on SA and Admin dashboards.
+- **Durable email count** (`687a373`): `EmailSendLog` (TTL 48 h) and `EmailSettings` (`_id 'main'`: dailyLimit 500, reserve 100, `quotaExhaustedUntil`) shared by every VM; `EmailLedger.reserve()` never overshoots; DB calls time out at 2 s and never block a send. `sendEmail` takes a `kind`. `PUT /api/superadmin/helpdesk/email-settings` (History `EMAIL_SETTINGS_UPDATED`).
+- **Desk bulk Excel import** (`071235b`): MKXL2 template, one Players sheet (CSV too). `POST /api/desk/excel/preview` (writes nothing), `/start` (re-checks the fingerprint, 409 `PREVIEW_CHANGED`), `/report` (.xlsx, no passwords). Re-uploads map as "Already mapped"; an existing coach's sheet passwords are ignored; one summary mail per coach. See [modules/walk-in-desk.md](walk-in-desk.md) and `docs/walk-in-excel-bulk-import/PLAN.md`.

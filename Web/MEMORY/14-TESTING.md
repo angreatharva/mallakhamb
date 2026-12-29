@@ -6,8 +6,8 @@ covers:
   - "**/*.test.jsx"
 read_when: "adding a test, debugging a failing test, or deciding whether a test file already covers something"
 depends_on: [SHARED-CONTRACTS, 10-AUTH-AND-SECURITY, 13-FORMS-AND-VALIDATION]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## Stack
@@ -181,3 +181,19 @@ Counts: **74 files / 598 tests** green. New: `AdminFinals.test.jsx`,
   - Scorer locks
   - the seat source
   - the level chooser
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- New test files since `79b0ad4` (12):
+  - `e2e/walk-in-desk.spec.js`
+  - `src/components/admin/InvitedCoachesPanel.test.jsx`
+  - `src/components/certificates/certificates.test.jsx`
+  - `src/components/scores/OverallTeamChampionshipBoard.test.jsx`
+  - `src/pages/coach/CoachDashboard.tabs.test.jsx`
+  - `src/pages/desk/DeskExcelImport.test.jsx`
+  - `src/pages/desk/WalkInDeskV2.test.jsx`
+  - `src/pages/judge/JudgeScoring.absent.test.jsx`
+  - `src/pages/shared/PasswordHelpDesk.test.jsx`
+  - `src/pages/superadmin/customAgeGroupsForm.test.js`
+  - `src/pages/unified/UnifiedDashboard.ageGender.test.jsx`
+  - `src/utils/competition/customAgeGroupsSync.test.js`

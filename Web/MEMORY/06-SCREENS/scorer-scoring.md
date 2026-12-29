@@ -5,8 +5,8 @@ covers:
   - src/pages/judge/scorerRows.js
 read_when: "changing the Scorer's time/deduction sheet"
 depends_on: [SHARED-CONTRACTS, 11-SCORING-CLIENT, 09-REALTIME]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## Disambiguation — two similarly-named files, not one
@@ -147,3 +147,12 @@ while the sheet loads are queued in `pendingTimesRef` and applied after) — see
   While any are listed, the button reads **Save Draft** with a note naming
   them, and the confirm dialog is the draft dialog. The server refuses the
   same lock (Server `07-SCORING-ENGINE`).
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Mark Absent** (`a5fdcff`): `markAbsent` on save-score (Senior Judge or admin; Scorer from `6319e65`; Judges 1-4 get 403) writes one row: every mark 0.00, time 0, no deductions, final 0, finalized, `Score.playerScores.isAbsent`. Later slips/Scorer/admin saves cannot change it; an athlete already final must be unlocked first. A whole-sheet unlock keeps absent rows final; the per-athlete "Unlock for judges" clears the absence. Absent athletes never qualify for a final.
+- **Scorer Mark Absent** (`6319e65`): the Scorer can mark absent too (same effect as the Senior Judge); a button per athlete while the Senior Judge has no mark; an absent row reads 0.00 and does not hold Lock & Submit.
+- **Originality popup** (`f0ac384`): when a judge awards the Originality bonus the other side of the panel is told first (Senior Judge about panel awards, panel judges about the Senior's, the Scorer about all), each with a summary strip that reopens it. Order: Originality → mismatch → tolerance; never blocks Final Submit / Lock & Submit. A saved slip's Originality reads stored `bonusScore`.
+- **No time deduction under 60 s** (`e38b7ec`, user rule 2026-12-12): only over 90 s is deducted. One rule function per stack (`getTimeDeductionForTime` server, `calculateTimeDeduction` web); Scorer sheet, admin scoring, Time Keeper note and stopwatch red state follow it. `scripts/fixUnder60TimeDeduction.js` repairs old rows (dry run by default; `--apply` needs a meet and a backup file; writes by `_id`).
+- **Time Keeper pauses** (`8bfee13`): the stopwatch sends pause count + paused seconds with the time; the socket handler checks they are whole numbers and relays them; the Scorer row shows an amber 'Paused x2 - 7 s' tag. Not saved.
+- **Comp II/III per-athlete lock** (`e66aa16`): the Scorer and Time Keeper get only the tapped finalist. The Scorer's Lock & Submit in II/III sets `playerScores.scorerLocked` on that row only; saves refuse writes to a locked row, published results count it as locked (`utils/scoring/published-score.util.js`), every admin unlock clears it. Comp I keeps the per-apparatus lock.

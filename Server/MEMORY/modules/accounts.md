@@ -14,8 +14,8 @@ covers:
   - src/migrations/012_player_login_ids.js
 read_when: "touching Player IDs, players without their own email, guardians, the account page (/auth/me/*), coach-approved resets/email additions, or coach-registered players"
 depends_on: [03-DOMAIN-MODEL, 04-DATA-MODEL, 06-AUTH-AND-SECURITY, modules/auth, modules/user-services]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 # Accounts: Player identity, the account page, coach approvals
@@ -181,3 +181,8 @@ team's coach.
 - The owner can now correct any account (details, a new Player ID, reset
   password, sign out everywhere, deactivate). See
   [modules/superadmin-corrections.md](superadmin-corrections.md).
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Password Help Desk** (`62125dc`): `PasswordResetRequest` keeps each reset/email-change code AES-GCM encrypted (wiped on use, newer code, 5th wrong guess, cancel, expiry; TTL 7 days). `PasswordHelpdeskService` + `/api/superadmin/helpdesk/*` and `/api/admin/helpdesk/*` (list, search, new code, temporary password, change email); scope on the server (SA: all but the owner; Admin: players/coaches/judges of their meets). Flag `PASSWORD_HELPDESK_ENABLED` (default on). Web: "Help Desk" tab on SA and Admin dashboards.
+- **Desk bulk Excel import** (`071235b`): MKXL2 template, one Players sheet (CSV too). `POST /api/desk/excel/preview` (writes nothing), `/start` (re-checks the fingerprint, 409 `PREVIEW_CHANGED`), `/report` (.xlsx, no passwords). Re-uploads map as "Already mapped"; an existing coach's sheet passwords are ignored; one summary mail per coach. See [modules/walk-in-desk.md](walk-in-desk.md) and `docs/walk-in-excel-bulk-import/PLAN.md`.

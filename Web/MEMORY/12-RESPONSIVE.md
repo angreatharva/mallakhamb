@@ -8,8 +8,8 @@ covers:
   - src/components/responsive/**
 read_when: "touching any table/grid/filter layout, a dialog, a touch target, or investigating a horizontal-scroll or mobile/tablet-layout bug"
 depends_on: [05-DESIGN-SYSTEM]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 Rewritten 2026-10-07 after the responsive/appearance work (merged
@@ -135,3 +135,9 @@ Use the Playwright audits — see [15-E2E-AND-SEEDING.md](15-E2E-AND-SEEDING.md#
   Small print is ×1.45 and body ×1.2 upright, ×1.3 / ×1.12 sideways. Upright
   screens get `China-Main-tall.jpg` (947×1661), chosen by `useMediaQuery`,
   not `<picture>`, so iPhones fetch only one photo.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Time Keeper pauses** (`8bfee13`): the stopwatch sends pause count + paused seconds with the time; the socket handler checks they are whole numbers and relays them; the Scorer row shows an amber 'Paused x2 - 7 s' tag. Not saved.
+- **Absent breakdown** (`2610dbf`): marking absent writes a zero `scoreBreakdown`, and the three breakdown fallbacks (Web PerformancePanel, ResponsiveRankings, PlayerRankingBoard) ignore it for absent rows — the schema default gave Combination 1.60.
+- **Filters panel** (`2d758cc`): the mobile Filters panel lost `overflow:hidden`, which clipped the last dropdown's popover (Age Group).

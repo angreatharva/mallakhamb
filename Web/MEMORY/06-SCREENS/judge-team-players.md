@@ -4,8 +4,8 @@ covers:
   - src/pages/judge/JudgeTeamPlayers.jsx
 read_when: "changing the judge's team roster screen or apparatus-eligibility filtering"
 depends_on: [SHARED-CONTRACTS, 09-REALTIME]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 ## What it is
@@ -97,3 +97,8 @@ with full session state including `returnTo: /judge/team/${team._id}`.
 ## Since the last pass (2026-11-11, against `f5465b4`)
 
 - Uses the server-read seats (`judgeSeats.js`).
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **Mark Absent** (`a5fdcff`): `markAbsent` on save-score (Senior Judge or admin; Scorer from `6319e65`; Judges 1-4 get 403) writes one row: every mark 0.00, time 0, no deductions, final 0, finalized, `Score.playerScores.isAbsent`. Later slips/Scorer/admin saves cannot change it; an athlete already final must be unlocked first. A whole-sheet unlock keeps absent rows final; the per-athlete "Unlock for judges" clears the absence. Absent athletes never qualify for a final.
+- **Custom age groups** (`efc9a24`): `Competition.customAgeGroups` (name, age range on 31 Dec, Boys/Girls/both); every entry/score/seat/order/tie-break/final stores the stable `Custom…` key. One write path: `utils/data/custom-age-groups.util`; keys validated by `AGE_GROUP_PATTERN`; a group with entries cannot be removed; admins may switch groups but not define them. Web: rows on the competition form; pickers via `getFilteredAgeGroups`, labels via `ageGroupLabel`.

@@ -5,8 +5,8 @@ covers:
   - package.json
 read_when: "running or changing a seed/ops/perf script, or checking what an npm script actually does before running it"
 depends_on: [01-ARCHITECTURE, 04-DATA-MODEL]
-verified_against_commit: f5465b4
-last_verified: 2026-11-11
+verified_against_commit: decb4c0
+last_verified: 2026-12-22
 ---
 
 All 40 npm scripts map cleanly to an existing file (`scripts/*.js`,
@@ -193,3 +193,11 @@ New and changed scripts in `deploy/server/` (installed to `/usr/local/bin` on th
 - **`seedCompetitionDay.js corrections`** now picks a row that can move (not `isAbsent`, final > 1): a desk entry can make a category the meet's Absent case.
 - Coverage of a full local run: 121/298 routes (was 92). Browser spec `Web/e2e/walk-in-desk.spec.js` (`test:e2e:desk`) drives the same desk flow through the screens.
 - Local full run: launch `api-e2e-full` (:5001, DB `mallakhamb_deskv2_e2e`, OCR on 8090) + `web-e2e-full` (:5178); run `setupApi.js --yes` with the same env.
+
+## Since the last pass (2026-12-22, against `decb4c0`)
+
+- **No time deduction under 60 s** (`e38b7ec`, user rule 2026-12-12): only over 90 s is deducted. One rule function per stack (`getTimeDeductionForTime` server, `calculateTimeDeduction` web); Scorer sheet, admin scoring, Time Keeper note and stopwatch red state follow it. `scripts/fixUnder60TimeDeduction.js` repairs old rows (dry run by default; `--apply` needs a meet and a backup file; writes by `_id`).
+- **E2E invite step** (`5579135`): the SA invites roster coaches before squads; `verifySeed` counts Comp II/III `playerScores.scorerLocked` as locked.
+- **Desk bulk Excel import** (`071235b`): MKXL2 template, one Players sheet (CSV too). `POST /api/desk/excel/preview` (writes nothing), `/start` (re-checks the fingerprint, 409 `PREVIEW_CHANGED`), `/report` (.xlsx, no passwords). Re-uploads map as "Already mapped"; an existing coach's sheet passwords are ignored; one summary mail per coach. See [modules/walk-in-desk.md](modules/walk-in-desk.md) and `docs/walk-in-excel-bulk-import/PLAN.md`.
+- **E2E desk bulk import** (`4eb251b`): `seedDeskV2.js` section 7 exercises preview / 409 / confirm / re-upload; the walk-in-desk browser spec fills MKXL2.
+- **E2E mail step** (`9c1e0dd`): matches "Player ID" so the batched "N Player IDs (team)" desk email counts.
