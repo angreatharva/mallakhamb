@@ -311,7 +311,8 @@ describe('Time Keeper — a stopped time reaches the Scorer', () => {
     const sc = await connect(tokenFor(scorer));
 
     const received = waitFor(sc, EventTypes.TIME_RECORDED);
-    const early = waitFor(tk, EventTypes.TIME_RECORDED, 1000);
+    const early = waitFor(tk, EventTypes.TIME_RECEIVED, 1000);
+    const oldPage = waitFor(tk, EventTypes.TIME_RECORDED);
     tk.emit(EventTypes.TIME_RECORD, time({ seconds: 92 }));
 
     const payload = await received;
@@ -322,10 +323,12 @@ describe('Time Keeper — a stopped time reaches the Scorer', () => {
     expect(payload.timeKeeperName).toMatch(/TimeKeeper/);
     // Relayed is not received: nothing yet for the Time Keeper…
     expect(await early).toBeNull();
+    // (a page opened before this event existed still gets the old answer)
+    expect(await oldPage).toMatchObject({ ack: true, seconds: 92 });
     // …until the Scorer's sheet confirms it.
-    const acked = waitFor(tk, EventTypes.TIME_RECORDED);
+    const acked = waitFor(tk, EventTypes.TIME_RECEIVED);
     sc.emit(EventTypes.TIME_RECEIVED, time({ playerId: payload.playerId, seconds: 92 }));
-    expect(await acked).toMatchObject({ ack: true, playerId: payload.playerId, seconds: 92 });
+    expect(await acked).toMatchObject({ playerId: payload.playerId, seconds: 92 });
   });
 
   test('only the Scorer can confirm a time', async () => {
@@ -334,7 +337,7 @@ describe('Time Keeper — a stopped time reaches the Scorer', () => {
     const tk = await connect(tokenFor(keeper));
     const j = await connect(tokenFor(judge));
 
-    const acked = waitFor(tk, EventTypes.TIME_RECORDED, 1000);
+    const acked = waitFor(tk, EventTypes.TIME_RECEIVED, 1000);
     const errored = waitFor(j, 'error', 1000);
     j.emit(EventTypes.TIME_RECEIVED, time());
     expect(await acked).toBeNull();

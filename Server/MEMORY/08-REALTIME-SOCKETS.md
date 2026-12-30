@@ -135,8 +135,8 @@ needed a room.
 | `scores_saved_notification` | server→client | `scoring.handler.js` | Both room forms |
 | `performance_order_updated` | server→client | `performance-order.service.js` | Both room forms via `scoringRoomIds`; failures logged, never thrown |
 | `time_record` | client→server | `scoring.handler.js` (`handleTimeRecord`) | **Time Keeper only**: `userType === 'judge'`, room authorized, and `judgeTypesByRoom.get(roomId)` has `'Time Keeper'`. Re-checks the competition lock. Payload `{roomId, playerId, teamId, apparatus, seconds}`; `seconds` must be a whole number 0–3600. **Relay only, never persists** — the time lands in that athlete's Time field on the Scorer's sheet and is saved with the sheet like a typed one |
-| `time_recorded` | server→client | `scoring.handler.js` | To both room forms excluding the sender, with `timeKeeperName` (from `socket.judgeName`), `recordedBy`, `timestamp`. No ack here: `{…, ack: true}` is sent only when a Scorer's sheet answers `time_received` |
-| `time_received` | client→server | `scoring.handler.js` (`handleTimeReceived`) | **Scorer only** (`judgeTypesByRoom`). The open sheet took the time; relayed to the room as `time_recorded` with `ack: true` |
+| `time_recorded` | server→client | `scoring.handler.js` | To both room forms excluding the sender, with `timeKeeperName` (from `socket.judgeName`), `recordedBy`, `timestamp`. The `{…, ack: true}` copy back to the sender is only for pages opened before `time_received` existed; the current page ignores it |
+| `time_received` | both ways | `scoring.handler.js` (`handleTimeReceived`) | **Scorer only** (`judgeTypesByRoom`). The open sheet took the time; relayed to the room under the same name, and only that gives the Time Keeper the "Sent" tick |
 | `error` | server→client | `socket.manager.js` | Generic handler-error catch, or join failure |
 
 Retired, documented in-file, not present: `score_update_request` /

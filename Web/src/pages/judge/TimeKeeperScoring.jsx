@@ -129,8 +129,7 @@ const TimeKeeperScoring = () => {
     s.on('disconnect', () => setIsConnected(false));
     s.on('connect_error', (err) => { setIsConnected(false); logger.error('Time Keeper socket error', err); });
     // The Scorer's sheet took the time (relayed back by the server).
-    s.on('time_recorded', (data) => {
-      if (!data?.ack) return;
+    s.on('time_received', (data) => {
       // Same row key the Scorer's sheet uses: athlete + apparatus.
       const rowId = `${data.playerId}::${apparatusKey(data.apparatus)}`;
       setTimes((prev) => (prev[rowId]?.seconds === data.seconds

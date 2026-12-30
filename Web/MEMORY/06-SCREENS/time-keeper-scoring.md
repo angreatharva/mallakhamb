@@ -64,7 +64,7 @@ in `auth`) and joins `scoring_${gender}_${ageGroup}_${compType}`. On Stop it
 emits `time_record {roomId, playerId, teamId, apparatus, seconds}`. The server
 relays it as `time_recorded` to the room (both room-id forms). The tick
 ("Sent") appears only when the Scorer's open sheet answers `time_received`,
-relayed back as `time_recorded {ack: true}`; only a socket that holds the Time Keeper seat **in that room** may send
+relayed back under the same name; only a socket that holds the Time Keeper seat **in that room** may send
 one (see [09-REALTIME.md](../09-REALTIME.md) and Server
 `08-REALTIME-SOCKETS.md`).
 

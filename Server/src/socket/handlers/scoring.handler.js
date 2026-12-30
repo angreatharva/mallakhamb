@@ -406,8 +406,9 @@ class ScoringHandler {
     if (altRoomId && altRoomId !== roomId) {
       socket.to(altRoomId).emit(EventTypes.TIME_RECORDED, payload);
     }
-    // No acknowledgement here: relaying is not receiving. The Scorer's sheet
-    // answers with TIME_RECEIVED once it has the time (handleTimeReceived).
+    // Only for a page opened before TIME_RECEIVED existed, which would wait for
+    // this forever. Today's page ignores it: relaying is not receiving.
+    socket.emit(EventTypes.TIME_RECORDED, { ...payload, ack: true });
 
     this.logger.info('Time recorded and relayed', {
       roomId, altRoomId, playerId, teamId, apparatus, seconds, judgeId: socket.userId,
@@ -430,11 +431,11 @@ class ScoringHandler {
       throw new Error('Only the Scorer of this category can confirm a time');
     }
 
-    const payload = { playerId, teamId: teamId || null, apparatus: apparatus || null, seconds, ack: true };
-    socket.to(roomId).emit(EventTypes.TIME_RECORDED, payload);
+    const payload = { playerId, teamId: teamId || null, apparatus: apparatus || null, seconds };
+    socket.to(roomId).emit(EventTypes.TIME_RECEIVED, payload);
     const altRoomId = this.getAltRoomId(roomId);
     if (altRoomId && altRoomId !== roomId) {
-      socket.to(altRoomId).emit(EventTypes.TIME_RECORDED, payload);
+      socket.to(altRoomId).emit(EventTypes.TIME_RECEIVED, payload);
     }
   }
 

@@ -139,7 +139,10 @@ describe('Time Keeper screen', () => {
     fireEvent.click(screen.getByRole('button', { name: /send again/ }));
     expect(h.socket.emit).toHaveBeenCalledWith('time_record', expect.objectContaining({ playerId: 'p1', seconds: 70 }));
 
+    // The server's old relay answer is not proof: still unsent.
     act(() => h.socket.fire('time_recorded', { ack: true, playerId: 'p1', apparatus: 'Rope Mallakhamb', seconds: 70 }));
+    expect(screen.getByRole('button', { name: /send again/ })).toBeInTheDocument();
+    act(() => h.socket.fire('time_received', { playerId: 'p1', apparatus: 'Rope Mallakhamb', seconds: 70 }));
     expect(screen.queryByRole('button', { name: /send again/ })).not.toBeInTheDocument();
     expect(screen.getByLabelText('sent to the Scorer')).toBeInTheDocument();
   });
