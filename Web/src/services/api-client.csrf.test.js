@@ -87,7 +87,7 @@ describe('CSRF request interceptor', () => {
     await requestInterceptor({ method: 'delete', headers: {} });
 
     expect(publicGet).toHaveBeenCalledTimes(1);
-    expect(publicGet).toHaveBeenCalledWith('/csrf-token');
+    expect(publicGet).toHaveBeenCalledWith('/csrf-token', { timeout: 10_000 });
   });
 
   it('coalesces concurrent callers onto a single fetch', async () => {

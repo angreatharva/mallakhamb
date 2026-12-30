@@ -25,6 +25,7 @@
  */
 
 import { api } from '../api-client.js';
+import { SCORE_SAVE_TIMEOUT_MS } from '@/utils/scoring/saveRequest';
 
 export const judgeAPI = {
   /**
@@ -89,7 +90,7 @@ export const judgeAPI = {
   getSubmittedTeams: (params) => api.get('/public/submitted-teams', { params }),
 
   /** Submit or update a judge slip. Authenticated since server Phase 1.1. */
-  saveScore: (data) => api.post('/public/save-score', data),
+  saveScore: (data) => api.post('/public/save-score', data, { timeout: SCORE_SAVE_TIMEOUT_MS }),
 
   /**
    * Slips already submitted for a category.

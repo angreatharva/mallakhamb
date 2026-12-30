@@ -67,7 +67,9 @@ strips only the **trailing** `/api` — the old `replace('/api','')` broke on an
 `api.` host; fixed 2026-10-15) to room
 `scoring_${gender}_${ageGroup}_${competitionType}`, listening for
 `score_updated` (live-fills judge mark cells as judges submit),
-`scores_saved_notification` (triggers a full refetch) and **`time_recorded`**
+`scores_saved_notification` (triggers `rereadSheet`, which also runs on every
+re-connect, every 10 s and when the tab becomes visible; quiet, and a failed
+re-read keeps the marks on screen) and **`time_recorded`**
 (the Time Keeper's stopped time — `applyRecordedTime` fills that row's Time
 field as if typed, fills an empty Time Keeper name, toasts it; times arriving
 while the sheet loads are queued in `pendingTimesRef` and applied after) — see

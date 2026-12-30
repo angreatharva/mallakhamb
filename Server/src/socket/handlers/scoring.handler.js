@@ -142,6 +142,12 @@ class ScoringHandler {
       this.handleTimeRecord.bind(this)
     );
 
+    // Scorer: the sheet took the time, so the Time Keeper may show "sent"
+    this.socketManager.registerEventHandler(
+      EventTypes.TIME_RECEIVED,
+      this.handleTimeReceived.bind(this)
+    );
+
     this.logger.info('Scoring event handlers registered');
   }
 
@@ -400,12 +406,37 @@ class ScoringHandler {
     if (altRoomId && altRoomId !== roomId) {
       socket.to(altRoomId).emit(EventTypes.TIME_RECORDED, payload);
     }
-    // Acknowledge to the Time Keeper, so their screen can say it was sent.
+    // Only for a page opened before TIME_RECEIVED existed, which would wait for
+    // this forever. Today's page ignores it: relaying is not receiving.
     socket.emit(EventTypes.TIME_RECORDED, { ...payload, ack: true });
 
     this.logger.info('Time recorded and relayed', {
       roomId, altRoomId, playerId, teamId, apparatus, seconds, judgeId: socket.userId,
     });
+  }
+
+  /**
+   * The Scorer's sheet took a time: tell the Time Keeper's screen.
+   * @param {Socket} socket
+   * @param {Object} data - { roomId, playerId, teamId, apparatus, seconds }
+   */
+  async handleTimeReceived(socket, data) {
+    const { roomId, playerId, teamId, apparatus, seconds } = data || {};
+    if (!String(roomId || '').startsWith('scoring_') || !playerId || !Number.isInteger(seconds)) {
+      throw new Error('Missing required fields: roomId, playerId, seconds');
+    }
+    const authorized = socket.userType === 'judge'
+      && await this.socketManager.isJudgeAuthorizedForRoom(socket, roomId);
+    if (!authorized || !socket.judgeTypesByRoom?.get(roomId)?.has('Scorer')) {
+      throw new Error('Only the Scorer of this category can confirm a time');
+    }
+
+    const payload = { playerId, teamId: teamId || null, apparatus: apparatus || null, seconds };
+    socket.to(roomId).emit(EventTypes.TIME_RECEIVED, payload);
+    const altRoomId = this.getAltRoomId(roomId);
+    if (altRoomId && altRoomId !== roomId) {
+      socket.to(altRoomId).emit(EventTypes.TIME_RECEIVED, payload);
+    }
   }
 
   /**

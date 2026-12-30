@@ -128,9 +128,8 @@ const TimeKeeperScoring = () => {
     });
     s.on('disconnect', () => setIsConnected(false));
     s.on('connect_error', (err) => { setIsConnected(false); logger.error('Time Keeper socket error', err); });
-    // The server's acknowledgement: the time reached the room.
-    s.on('time_recorded', (data) => {
-      if (!data?.ack) return;
+    // The Scorer's sheet took the time (relayed back by the server).
+    s.on('time_received', (data) => {
       // Same row key the Scorer's sheet uses: athlete + apparatus.
       const rowId = `${data.playerId}::${apparatusKey(data.apparatus)}`;
       setTimes((prev) => (prev[rowId]?.seconds === data.seconds
@@ -211,8 +210,9 @@ const TimeKeeperScoring = () => {
               canStart={!!selected && !competitionLocked}
               onStop={handleStopped}
               onNext={handleNext}
-              footer={watch.status === 'stopped' && selected ? (
-                times[selectedId]?.sent ? (
+              // An unsent time stays sendable after Next: pick the athlete again.
+              footer={!busy && times[selectedId] && (watch.status === 'stopped' || !times[selectedId].sent) ? (
+                times[selectedId].sent ? (
                   <span className="flex flex-col items-center gap-0.5">
                     <span className="flex items-center gap-1" style={{ color: STOPWATCH.green }}>
                       <Check className="w-3.5 h-3.5" aria-hidden="true" /> Sent to the Scorer
