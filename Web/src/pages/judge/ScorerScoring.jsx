@@ -25,6 +25,7 @@ import { seatTypesFor, slipToBreakdown } from './useJudgePanelData';
 import { useRunningOrder, useOrderedTeamRows } from './useRunningOrder';
 import { logger } from '@/infrastructure/logger';
 import { secureStorage } from '@/utils/auth/secureStorage';
+import { SCORE_SAVE_TIMEOUT_MS, saveErrorMessage } from '@/utils/scoring/saveRequest';
 import { alpha } from '../../styles/tokens';
 import ConfirmDialog from '@/components/auth/ConfirmDialog';
 import CompetitionLockBanner from '@/components/competition/CompetitionLockBanner';
@@ -42,6 +43,14 @@ const SCORER_EDITABLE_FIELDS = Object.freeze(['time', 'otherDeduction']);
 /** Other Deduction as typed: up to 10.00, two decimals, digits and a dot only. */
 const OTHER_DEDUCTION_PATTERN = /^\d{0,2}(\.\d{0,2})?$/;
 const OTHER_DEDUCTION_MAX = 10;
+
+/** Re-read the saved sheet this often, like Panel Review: a missed broadcast is never sent again. */
+const REREAD_MS = 10_000;
+
+/** An empty sheet: one blank row per athlete. */
+const blankSheet = (rows) => Object.fromEntries(rows.map((p) => [p.id, {
+  time: '', seniorJudge: '', judge1: '', judge2: '', judge3: '', judge4: '', deduction: '', otherDeduction: ''
+}]));
 
 /*
  * A row lock holds what the Scorer accepted for that athlete. Older locks
@@ -298,14 +307,25 @@ const ScorerScoring = () => {
     return null;
   }, [ageGroup, judgeInfo]);
 
-  // Define loadExistingScores first (needed by fetchScoringData)
-  const loadExistingScores = useCallback(async (teamId, gender, ageGroup, initialScores, currentPlayers) => {
+  // Moves on every live mark and every save, so a re-read that was already
+  // under way knows its answer may be older than what is on screen.
+  const sheetVersionRef = useRef(0);
+
+  // Define loadExistingScores first (needed by fetchScoringData).
+  // `reread`: the sheet is already open, so say nothing, leave the names and
+  // remarks being typed alone, and keep what is on screen if the read fails.
+  const loadExistingScores = useCallback(async (teamId, gender, ageGroup, initialScores, currentPlayers, { reread = false } = {}) => {
+    const version = sheetVersionRef.current;
     try {
       // This team, THIS competition type: without the type, Competition I and II
       // rows of the same athlete were loaded onto the same inputs.
       const scoresParams = { teamId, gender, ageGroup };
       if (selectedCompetitionType?.value) scoresParams.competitionType = selectedCompetitionType.value;
       const allResponse = await scorerAPI.getTeamScores(scoresParams);
+      if (reread && sheetVersionRef.current !== version) {
+        await loadExistingScores(teamId, gender, ageGroup, initialScores, currentPlayers, { reread });
+        return;
+      }
 
       if (!allResponse?.data) {
         setScores(withLockedTimes(initialScores));
@@ -322,7 +342,7 @@ const ScorerScoring = () => {
       const teamData = Array.isArray(teamsData) ? teamsData.find(t => t._id === teamId) || teamsData[0] : teamsData;
 
       if (!teamData || !teamData.scores || teamData.scores.length === 0) {
-        toast('Starting fresh session', { icon: 'ℹ️' });
+        if (!reread) toast('Starting fresh session', { icon: 'ℹ️' });
         setScores(withLockedTimes(initialScores));
         return;
       }
@@ -349,9 +369,9 @@ const ScorerScoring = () => {
             && String(s.playerId) === String(p.playerId) && apparatusKey(s.apparatus) === apparatusKey(p.apparatus)));
         setIsLocked(!!scoreMetadata.isLocked || lockedHere || athletesLocked);
         setExistingScoreId(scoreMetadata._id);
-        if (scoreMetadata.timeKeeper) setTimeKeeper(scoreMetadata.timeKeeper);
-        if (scoreMetadata.scorer) setScorer(scoreMetadata.scorer);
-        if (scoreMetadata.remarks) setRemarks(scoreMetadata.remarks);
+        if (!reread && scoreMetadata.timeKeeper) setTimeKeeper(scoreMetadata.timeKeeper);
+        if (!reread && scoreMetadata.scorer) setScorer(scoreMetadata.scorer);
+        if (!reread && scoreMetadata.remarks) setRemarks(scoreMetadata.remarks);
         if (scoreMetadata.competitionType) setCompetitionType(scoreMetadata.competitionType);
         if (scoreMetadata.updatedAt) setLastUpdated(new Date(scoreMetadata.updatedAt));
       }
@@ -404,9 +424,10 @@ const ScorerScoring = () => {
 
       setScores(withLockedTimes(existingScores));
       setSlipBreakdowns(loadedBreakdowns);
-      toast.success(scoreMetadata?.isLocked ? 'Found locked scoring session' : 'Found existing scoring session');
+      if (!reread) toast.success(scoreMetadata?.isLocked ? 'Found locked scoring session' : 'Found existing scoring session');
     } catch (error) {
       logger.error('Error loading existing scores:', error);
+      if (reread) return;
       toast.error('API call failed - starting fresh session');
       setScores(withLockedTimes(initialScores));
       setIsLocked(false);
@@ -476,12 +497,7 @@ const ScorerScoring = () => {
       });
       setPlayers(teamPlayers);
 
-      const initialScores = {};
-      teamPlayers.forEach(p => {
-        initialScores[p.id] = {
-          time: '', seniorJudge: '', judge1: '', judge2: '', judge3: '', judge4: '', deduction: '', otherDeduction: ''
-        };
-      });
+      const initialScores = blankSheet(teamPlayers);
       setScores(withLockedTimes(initialScores));
       await loadExistingScores(selectedTeam._id, selectedGender.value, selectedAgeGroup.value, initialScores, teamPlayers);
     } catch (error) {
@@ -491,6 +507,28 @@ const ScorerScoring = () => {
       setLoading(false);
     }
   }, [selectedGender, selectedAgeGroup, selectedCompetitionType, selectedTeam, loadExistingScores]);
+
+  /** Catch up with the server without closing the sheet the Scorer is working on. */
+  const rereadSheet = () => {
+    if (players.length === 0) { fetchScoringData(); return; }
+    loadExistingScores(selectedTeam._id, selectedGender.value, selectedAgeGroup.value, blankSheet(players), players, { reread: true });
+  };
+  // Latest version, for handlers and timers created once.
+  const rereadRef = useRef(rereadSheet);
+  rereadRef.current = rereadSheet;
+
+  useEffect(() => {
+    if (loading || players.length === 0) return undefined;
+    const timer = setInterval(() => rereadRef.current(), REREAD_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') rereadRef.current();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [loading, players.length]);
 
   useEffect(() => {
     if (!selectedTeam || !selectedGender || !selectedAgeGroup) {
@@ -511,8 +549,12 @@ const ScorerScoring = () => {
     });
 
     setSocket(newSocket);
+    let everConnected = false;
     newSocket.on('connect', () => {
       setIsConnected(true);
+      // A RE-connect: marks broadcast while the socket was down are lost.
+      if (everConnected) rereadRef.current();
+      everConnected = true;
       logger.info('Scorer socket connected successfully');
 
       const genderVal = selectedGender?.value || selectedGender || judgeInfo.gender;
@@ -547,6 +589,7 @@ const ScorerScoring = () => {
       // the row it belongs to is the pair.
       const rowId = `${data.playerId}::${apparatusKey(data.apparatus)}`;
       if (!players.some(p => p.id === rowId)) return;
+      sheetVersionRef.current += 1;
 
       const fieldMap = {
         'Senior Judge': 'seniorJudge',
@@ -570,7 +613,7 @@ const ScorerScoring = () => {
     // on it only churned the sheet (and used to wipe unsaved times).
     const handleScoresSaved = (data) => {
       if (data?.teamId && String(data.teamId) !== String(selectedTeam?._id)) return;
-      fetchScoringData();
+      rereadRef.current();
     };
     /*
      * The Time Keeper stopped the clock on an athlete: fill that row's Time.
@@ -599,7 +642,7 @@ const ScorerScoring = () => {
       socket.off('scores_saved_notification', handleScoresSaved);
       socket.off('time_recorded', handleTimeRecorded);
     };
-  }, [socket, players, isLocked, readOnly, loading, selectedTeam, fetchScoringData]); // eslint-disable-line react-hooks/exhaustive-deps -- handleScoreChange is recreated every render
+  }, [socket, players, isLocked, readOnly, loading, selectedTeam]); // eslint-disable-line react-hooks/exhaustive-deps -- handleScoreChange is recreated every render
 
   // Times that arrived while the sheet was loading, applied once it has.
   useEffect(() => {
@@ -772,10 +815,11 @@ const ScorerScoring = () => {
         competitionType: selectedCompetitionType?.value || competitionType,
         competitionId: judgeInfo?.competition?._id || judgeInfo?.competition,
         apparatus: row.apparatus,
-      });
+      }, { timeout: SCORE_SAVE_TIMEOUT_MS });
     } catch (error) {
-      throw new Error(error.response?.data?.error?.message || 'Could not mark the athlete absent. Please try again.');
+      throw new Error(saveErrorMessage(error, 'Could not mark the athlete absent. Please try again.'));
     }
+    sheetVersionRef.current += 1;
     setScores((prev) => ({
       ...prev,
       [row.id]: {
@@ -859,6 +903,15 @@ const ScorerScoring = () => {
     const rowId = `${data.playerId}::${apparatusKey(data.apparatus)}`;
     const row = players.find(p => p.id === rowId);
     if (!row) return;
+    // Tell the Time Keeper it arrived. Only this sheet can say so: the server
+    // relays a time whether or not anyone has the athlete's sheet open.
+    socket?.emit('time_received', {
+      roomId: `scoring_${selectedGender?.value}_${selectedAgeGroup?.value}_${selectedCompetitionType?.value || 'competition_1'}`,
+      playerId: data.playerId,
+      teamId: data.teamId,
+      apparatus: data.apparatus,
+      seconds: data.seconds,
+    });
     // The Scorer locked this athlete's time: a later stopwatch reading for
     // them is not allowed to replace it.
     if (timeLocksRef.current?.[rowId] !== undefined) {
@@ -987,7 +1040,8 @@ const ScorerScoring = () => {
         scoringData.competition = competitionId;
       }
 
-      const response = await scorerAPI.saveScores(scoringData);
+      const response = await scorerAPI.saveScores(scoringData, { timeout: SCORE_SAVE_TIMEOUT_MS });
+      sheetVersionRef.current += 1;
 
       const responseData = response.data.data || response.data;
       const {
@@ -1026,7 +1080,7 @@ const ScorerScoring = () => {
       }
     } catch (error) {
       logger.error('Error saving scores:', error);
-      const errorMessage = error.response?.data?.message || 'Failed to save scores';
+      const errorMessage = saveErrorMessage(error, 'Failed to save scores');
       toast.error(errorMessage);
       throw error;
     }

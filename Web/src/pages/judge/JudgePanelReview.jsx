@@ -14,6 +14,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { AlertTriangle, Pencil, Lock, Unlock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { logger } from '@/infrastructure/logger';
+import { saveErrorMessage } from '@/utils/scoring/saveRequest';
 import { judgeAPI } from '@/services/public/judge.api';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCompetition } from '../../contexts/CompetitionContext';
@@ -392,7 +393,7 @@ const JudgePanelReview = () => {
       // above, so every judge (not just this one) redirects the same way.
     } catch (error) {
       logger.error('Failed to finalize panel score:', error);
-      toast.error(error.response?.data?.error?.message || 'Failed to finalize score');
+      toast.error(saveErrorMessage(error, 'Failed to finalize score'));
     } finally {
       setFinalizing(false);
     }

@@ -49,7 +49,7 @@ export const createAdminAPI = (basePath = '/admin') => ({
    */
   searchJudgeAccounts: (q) => api.get(`${basePath}/judge-accounts`, { params: { q } }),
   startAgeGroup: (data) => api.post(`${basePath}/age-groups/start`, data),
-  saveScores: (data) => api.post(`${basePath}/scores/save`, data),
+  saveScores: (data, config) => api.post(`${basePath}/scores/save`, data, config),
   unlockScores: (scoreId) => api.put(`${basePath}/scores/${scoreId}/unlock`),
   /** Reopen one athlete (on one apparatus) for the judges. */
   unlockPlayerForJudges: (scoreId, playerId, apparatus) =>

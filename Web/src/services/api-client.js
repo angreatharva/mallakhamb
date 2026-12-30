@@ -151,7 +151,8 @@ export async function ensureCsrfToken() {
   if (csrfRequest) return csrfRequest;
 
   csrfRequest = publicApi
-    .get('/csrf-token')
+    // Every write waits for this, so a dead link must not hold it forever.
+    .get('/csrf-token', { timeout: 10_000 })
     .then((res) => {
       csrfToken = res?.data?.csrfToken || null;
       return csrfToken;

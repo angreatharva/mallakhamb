@@ -311,7 +311,7 @@ describe('Time Keeper — a stopped time reaches the Scorer', () => {
     const sc = await connect(tokenFor(scorer));
 
     const received = waitFor(sc, EventTypes.TIME_RECORDED);
-    const acked = waitFor(tk, EventTypes.TIME_RECORDED);
+    const early = waitFor(tk, EventTypes.TIME_RECORDED, 1000);
     tk.emit(EventTypes.TIME_RECORD, time({ seconds: 92 }));
 
     const payload = await received;
@@ -320,8 +320,25 @@ describe('Time Keeper — a stopped time reaches the Scorer', () => {
     expect(payload.apparatus).toBe('Pole Mallakhamb');
     // The account's own name, not anything the client could send.
     expect(payload.timeKeeperName).toMatch(/TimeKeeper/);
-    // …and the Time Keeper is told it went.
-    expect((await acked)?.ack).toBe(true);
+    // Relayed is not received: nothing yet for the Time Keeper…
+    expect(await early).toBeNull();
+    // …until the Scorer's sheet confirms it.
+    const acked = waitFor(tk, EventTypes.TIME_RECORDED);
+    sc.emit(EventTypes.TIME_RECEIVED, time({ playerId: payload.playerId, seconds: 92 }));
+    expect(await acked).toMatchObject({ ack: true, playerId: payload.playerId, seconds: 92 });
+  });
+
+  test('only the Scorer can confirm a time', async () => {
+    const keeper = await createJudge({ judgeNo: 7, judgeType: 'Time Keeper', username: 'tkr' });
+    const judge = await createJudge({ judgeNo: 2, judgeType: 'Judge 1', username: 'j1r' });
+    const tk = await connect(tokenFor(keeper));
+    const j = await connect(tokenFor(judge));
+
+    const acked = waitFor(tk, EventTypes.TIME_RECORDED, 1000);
+    const errored = waitFor(j, 'error', 1000);
+    j.emit(EventTypes.TIME_RECEIVED, time());
+    expect(await acked).toBeNull();
+    expect(await errored).not.toBeNull();
   });
 
   test('the Time Keeper\'s pauses travel with the time; bad ones are refused', async () => {

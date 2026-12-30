@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { logger } from '@/infrastructure/logger';
 import { judgeAPI } from '@/services/public/judge.api';
 import { secureStorage } from '@/utils/auth/secureStorage';
+import { saveErrorMessage } from '@/utils/scoring/saveRequest';
 import { useAuth } from '../../contexts/AuthContext';
 import { ConfirmDialog } from '@/components/ui';
 import { useCompetition } from '../../contexts/CompetitionContext';
@@ -615,7 +616,7 @@ const JudgeSlip = () => {
       }
     } catch (error) {
       logger.error('Failed to save score:', error);
-      toast.error(error.response?.data?.error?.message || 'Failed to save score. Please try again.');
+      toast.error(saveErrorMessage(error, 'Failed to save score. Please try again.'));
     } finally { setSubmitting(false); }
   };
 
@@ -641,7 +642,7 @@ const JudgeSlip = () => {
         apparatus: selectedApparatus,
       });
     } catch (error) {
-      throw new Error(error.response?.data?.error?.message || 'Could not mark the athlete absent. Please try again.');
+      throw new Error(saveErrorMessage(error, 'Could not mark the athlete absent. Please try again.'));
     }
     try {
       const sKey = `judge_submitted_players_${selectedTeam._id}`;

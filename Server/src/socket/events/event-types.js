@@ -46,6 +46,8 @@ module.exports = {
   // TIME_RECORD; the broadcast is TIME_RECORDED.
   TIME_RECORD: 'time_record',
   TIME_RECORDED: 'time_recorded',
+  // The Scorer's sheet took the time. Relayed as TIME_RECORDED { ack: true }.
+  TIME_RECEIVED: 'time_received',
 
   // Notification events
   NOTIFICATION: 'notification',

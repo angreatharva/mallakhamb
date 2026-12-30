@@ -21,7 +21,7 @@ const h = vi.hoisted(() => {
     fire: (event, data) => (handlers[event] || []).forEach((fn) => fn(data)),
     reset: () => { Object.keys(handlers).forEach((k) => delete handlers[k]); },
   };
-  return { socket, navigate: () => {}, state: { location: null, judge: null, judges: null } };
+  return { socket, navigate: () => {}, state: { location: null, judge: null, judges: null, teamScores: null } };
 });
 
 vi.mock('socket.io-client', () => ({ io: () => h.socket }));
@@ -55,7 +55,7 @@ vi.mock('@/services/user/admin.api', () => ({
       { _id: 's7', judgeType: 'Time Keeper', name: 'Kiran More', apparatus: 'Rope Mallakhamb' },
     ] } }),
     getAllJudgesSummary: () => Promise.resolve({ data: { data: { summary: [] } } }),
-    getTeamScores: () => Promise.resolve({ data: { data: [] } }),
+    getTeamScores: () => (h.state.teamScores ? h.state.teamScores() : Promise.resolve({ data: { data: [] } })),
     saveScores: vi.fn(),
   }),
 }));
@@ -91,6 +91,7 @@ beforeEach(() => {
   sessionStorage.clear();
   localStorage.clear();
   h.state.judges = null;
+  h.state.teamScores = null;
 });
 
 describe('Time Keeper screen', () => {
@@ -120,6 +121,27 @@ describe('Time Keeper screen', () => {
       pauses: 0,
       pausedSeconds: 0,
     });
+  });
+
+  it('says sent only once the Scorer took it, and can send again after Next', () => {
+    render(<TimeKeeperScoring />);
+    act(() => h.socket.fire('connect'));
+    fireEvent.click(screen.getByRole('button', { name: /Start/ }));
+    act(() => { vi.advanceTimersByTime(70_000); });
+    fireEvent.click(screen.getByRole('button', { name: /Stop/ }));
+    expect(screen.queryByText(/Sent to the Scorer/)).not.toBeInTheDocument();
+
+    // On to the next athlete, then back to the one nobody received.
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.queryByRole('button', { name: /send again/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Riya Mane/ }));
+    h.socket.emit.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /send again/ }));
+    expect(h.socket.emit).toHaveBeenCalledWith('time_record', expect.objectContaining({ playerId: 'p1', seconds: 70 }));
+
+    act(() => h.socket.fire('time_recorded', { ack: true, playerId: 'p1', apparatus: 'Rope Mallakhamb', seconds: 70 }));
+    expect(screen.queryByRole('button', { name: /send again/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('sent to the Scorer')).toBeInTheDocument();
   });
 
   it('sends how often and how long the clock was paused', () => {
@@ -222,6 +244,60 @@ describe('Scorer sheet', () => {
     // Short of 60 s is no longer deducted (user rule 2026-12-12).
     expect(screen.queryAllByDisplayValue('0.30')).toHaveLength(0);
     expect(screen.queryAllByDisplayValue('0.20')).toHaveLength(0);
+  });
+
+  it('tells the Time Keeper it took the time, and only for its own athletes', async () => {
+    await loaded();
+    const time = { playerId: 'p1', teamId: 'team-a', apparatus: 'Rope Mallakhamb', seconds: 71 };
+    act(() => h.socket.fire('time_recorded', { ...time, teamId: 'team-b' }));
+    expect(h.socket.emit).not.toHaveBeenCalledWith('time_received', expect.anything());
+    act(() => h.socket.fire('time_recorded', time));
+    expect(h.socket.emit).toHaveBeenCalledWith('time_received', { roomId: 'scoring_Female_Above16_competition_1', ...time });
+  });
+
+  describe('after a dropped connection', () => {
+    const saved = (judge1) => () => Promise.resolve({ data: { success: true, data: [{
+      _id: 'team-a',
+      scoreMetadata: { _id: 'sheet', remarks: 'old remark' },
+      scores: [{ playerId: 'p1', apparatus: 'Rope Mallakhamb', judgeScores: { judge1 }, judgeSlips: [] }],
+    }] } });
+    const mark = () => screen.getByLabelText('Riya Mane, Judge 1');
+
+    it('re-reads the marks it missed, keeping an unsaved time', async () => {
+      await loaded();
+      act(() => h.socket.fire('connect'));
+      act(() => h.socket.fire('time_recorded', { playerId: 'p1', teamId: 'team-a', apparatus: 'Rope Mallakhamb', seconds: 77 }));
+      act(() => h.socket.fire('disconnect'));
+      h.state.teamScores = saved(8.4);
+      act(() => h.socket.fire('connect'));
+      await waitFor(() => expect(mark()).toHaveValue('8.4'));
+      expect(screen.getByLabelText('Riya Mane, Time')).toHaveValue('77');
+    });
+
+    it('keeps the marks on screen when the re-read fails too', async () => {
+      h.state.teamScores = saved(8.4);
+      await loaded();
+      await waitFor(() => expect(mark()).toHaveValue('8.4'));
+      act(() => h.socket.fire('connect'));
+      const failing = vi.fn(() => Promise.reject(new Error('Network Error')));
+      h.state.teamScores = failing;
+      await act(async () => { h.socket.fire('connect'); });
+      expect(failing).toHaveBeenCalled();
+      expect(mark()).toHaveValue('8.4');
+    });
+
+    it('a live mark beats a re-read that started before it', async () => {
+      await loaded();
+      act(() => h.socket.fire('connect'));
+      let answer;
+      h.state.teamScores = () => new Promise((resolve) => { answer = resolve; });
+      act(() => h.socket.fire('connect'));
+      const stale = await saved(7)();
+      h.state.teamScores = saved(9);
+      act(() => h.socket.fire('score_updated', { playerId: 'p1', apparatus: 'Rope Mallakhamb', judgeType: 'Judge 1', score: 9 }));
+      await act(async () => { answer(stale); });
+      await waitFor(() => expect(mark()).toHaveValue('9'));
+    });
   });
 
   it('ignores a time meant for another team', async () => {
