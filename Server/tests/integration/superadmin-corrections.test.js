@@ -62,16 +62,17 @@ async function seed() {
     { _id: ids.teamA, name: 'Alpha Club', coach: ids.coachA, isActive: true },
     { _id: ids.teamB, name: 'Beta Club', coach: ids.coachB, isActive: true },
   ]);
-  const dob = new Date('2012-05-04');
+  const startDate = new Date(Date.now() + 7 * 86400000);
+  // 14 in the meet's year, the oldest Under14: in late December the meet is already next year's.
+  const dob = new Date(`${startDate.getFullYear() - 14}-05-04`);
   await col('players').insertMany([
     { _id: ids.p1, firstName: 'Riya', lastName: 'Mane', email: 'riya@example.com', emailType: 'self', password: hash, dateOfBirth: dob, gender: 'Female', team: ids.teamA, isActive: true, levelTeams: [{ level: 'district', team: ids.teamA }] },
     { _id: ids.p2, firstName: 'Asha', lastName: 'Rao', email: 'asha@example.com', emailType: 'self', password: hash, dateOfBirth: dob, gender: 'Female', team: ids.teamA, isActive: true, levelTeams: [{ level: 'district', team: ids.teamA }] },
     { _id: ids.p3, firstName: 'Mira', lastName: 'Joshi', email: 'mira@example.com', emailType: 'self', password: hash, dateOfBirth: dob, gender: 'Female', isActive: true, levelTeams: [] },
   ]);
-  const year = new Date().getFullYear();
   await col('competitions').insertOne({
-    _id: ids.meet, name: 'District Meet', level: 'district', place: 'Pune', year,
-    startDate: new Date(Date.now() + 7 * 86400000), endDate: new Date(Date.now() + 9 * 86400000),
+    _id: ids.meet, name: 'District Meet', level: 'district', place: 'Pune', year: startDate.getFullYear(),
+    startDate, endDate: new Date(Date.now() + 9 * 86400000),
     competitionTypes: ['competition_1'], playerFee: 500, maxTeamSize: 6, status: 'upcoming', isDeleted: false,
     admins: [ids.admin],
     ageGroups: [{ gender: 'Female', ageGroup: 'Under14' }, { gender: 'Female', ageGroup: 'Under16' }, { gender: 'Female', ageGroup: 'Above16' }],
@@ -364,7 +365,7 @@ describe('Phase 6 — entries and manual payments', () => {
     const meet = await col('competitions').findOne({ _id: ids.meet });
     expect(meet.registeredTeams[0].players.find((p) => String(p.player) === String(ids.p3)).apparatus).toEqual({ competition_1: ['Pole Mallakhamb'] });
 
-    // Born 2012: too old for Under 10.
+    // 14 in the meet's year: too old for Under 10.
     await col('competitions').updateOne({ _id: ids.meet }, { $push: { ageGroups: { gender: 'Female', ageGroup: 'Under10' } } });
     const moveDown = await as(ids.owner).send('put', `${base(ids)}/players/${ids.p2}`, { ageGroup: 'Under10', reason: REASON });
     expect(moveDown.status).toBe(422);
